@@ -16,6 +16,7 @@ import { PaginaPagamentoConfirmado } from "./PaginaPagamentoConfirmado";
 import { AbaDiario } from "./AbaDiario";
 import { AbaDocumentos } from "./AbaDocumentos";
 import { SolicitarPagamentoModal } from "./SolicitarPagamentoModal";
+import { AbaOrientacoes } from "./AbaOrientacoes";
 
 // ── HELPERS ──────────────────────────────────────────────────────────────────
 const fCPF = r => { const d = r.replace(/\D/g,"").slice(0,11); return d.replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d{1,2})$/,"$1-$2"); };
@@ -1127,6 +1128,7 @@ function IconAba({nome,color="currentColor",size=17}){
     titulares:<><path d="M6 2.5h9l3 3v16H6z" {...st}/><line x1="9" y1="9" x2="15" y2="9" {...st}/><line x1="9" y1="13" x2="15" y2="13" {...st}/><line x1="9" y1="17" x2="13" y2="17" {...st}/></>,
     relatorio:<><line x1="5" y1="20" x2="5" y2="11" {...st}/><line x1="12" y1="20" x2="12" y2="6" {...st}/><line x1="19" y1="20" x2="19" y2="14" {...st}/><line x1="3" y1="20" x2="21" y2="20" {...st}/></>,
     notificacoes:<><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" {...st}/><path d="M10 21a2 2 0 0 0 4 0" {...st}/></>,
+  orientacoes:<><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" {...st}/></>,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24">{paths[nome]}</svg>;
 }
@@ -1541,6 +1543,7 @@ const ABAS=[
 {k:"inativados",l:`Inativados (${pacientesInativos.length})`,icon:"pacientes"},
 {k:"titulares",l:`Titulares (${titulares.length})`,icon:"titulares"},
 {k:"relatorio",l:"Relatório",icon:"relatorio"},
+{k:"orientacoes",l:"Orientação",icon:"orientacoes"},
 ];
 const ABAS_PRINCIPAIS=[
 {k:"dashboard",l:"Dashboard",icon:"dashboard"},
@@ -1553,6 +1556,7 @@ const ABAS_SECUNDARIAS=[
 {k:"notificacoes",l:"Notificações",icon:"notificacoes"},
 {k:"inativados",l:`Inativados (${pacientesInativos.length})`,icon:"pacientes"},
 {k:"titulares",l:`Titulares (${titulares.length})`,icon:"titulares"},
+import { AbaOrientacoes } from "./AbaOrientacoes";
 ];
 
   return(
@@ -2449,6 +2453,15 @@ const ABAS_SECUNDARIAS=[
   <section style={CARD2}>
     <h2 style={{margin:"0 0 18px",fontSize:17,fontWeight:700,color:"#1a3a2a"}}>Notificações</h2>
     <NotificacoesModulo/>
+  </section>
+)}
+{aba==="orientacoes"&&(
+  <section style={CARD2}>
+    <h2 style={{margin:"0 0 18px",fontSize:17,fontWeight:700,color:"#1a3a2a"}}>Orientação</h2>
+    <AbaOrientacoes
+      pacientes={pacientes}
+      onAbrirFicha={(paciente)=>{setAbaFichaInicial("diario");setDetalhe(paciente);}}
+    />
   </section>
 )}
       {aba==="titulares"&&(

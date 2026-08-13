@@ -459,6 +459,25 @@ async function acaoSalvar(req, res) {
   }
 
   const docRef = await db.collection("diarios").add(registro);
+
+  if (visibilidade === "visivel") {
+    const resumo = tipo === "texto" ? conteudo.trim().slice(0, 80) : "(áudio)";
+    await notificarPush(
+      "📓 Nova anotação no Diário",
+      `${pacienteNome || "Paciente"} escreveu: "${resumo}${resumo.length >= 80 ? "..." : ""}"`,
+      { tipo: "diario_anotacao", pacienteId: String(pacienteId), diarioId: docRef.id }
+    ).catch((e) => console.error("Falha ao notificar anotação:", e));
+
+    registrarNotificacao({
+      tipo: "diario_anotacao",
+      titulo: "📓 Nova anotação no Diário",
+      mensagem: tipo === "texto" ? resumo + (resumo.length >= 80 ? "..." : "") : "Nova anotação em áudio.",
+      pacienteId,
+      pacienteNome: pacienteNome || "Paciente",
+      dados: { diarioId: docRef.id },
+    }).catch((e) => console.error("Falha ao registrar notificação:", e));
+  }
+
   return res.status(200).json({ ok: true, id: docRef.id });
 }
 
