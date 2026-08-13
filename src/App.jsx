@@ -1429,7 +1429,17 @@ async function salvarEvento(){
     setOpcoesExclusao(null);
     showT("Sessão excluída.");
   }
+const [mostrarEscolhaRecorrencia,setMostrarEscolhaRecorrencia]=useState(false);
+const [eventoOriginalEdicao,setEventoOriginalEdicao]=useState(null);
 
+useEffect(()=>{
+  if(editandoEvento && !eventoOriginalEdicao){
+    setEventoOriginalEdicao(editandoEvento);
+  }
+  if(!editandoEvento){
+    setEventoOriginalEdicao(null);
+  }
+},[editandoEvento]);
   async function excluirComRecorrencia(ev){
     const [dd,mm,yyyy]=ev.data.split("/");
     const dataEv=new Date(Number(yyyy),Number(mm)-1,Number(dd));
@@ -1451,23 +1461,89 @@ async function salvarEvento(){
     setEditandoEvento({...ev});
   }
 
-  async function salvarEdicaoEvento(){
-    if(editandoEvento.tipo==="sessao"&&!editandoEvento.pacienteNome){showT("Selecione o paciente.","erro");return;}
-    if(editandoEvento.tipo==="pessoal"&&!editandoEvento.descricao.trim()){showT("Descreva o compromisso.","erro");return;}
-    await updateItem("age",editandoEvento.id,{
-      tipo:editandoEvento.tipo,
+  function calcularDiasEntre(dataStr1,dataStr2){
+  const [d1,m1,y1]=dataStr1.split("/").map(Number);
+  const [d2,m2,y2]=dataStr2.split("/").map(Number);
+  const dt1=new Date(y1,m1-1,d1);
+  const dt2=new Date(y2,m2-1,d2);
+  return Math.round((dt2-dt1)/86400000);
+}
+
+function confirmarSalvarEdicao(){
+  if(editandoEvento.tipo==="sessao"&&!editandoEvento.pacienteNome){showT("Selecione o paciente.","erro");return;}
+  if(editandoEvento.tipo==="pessoal"&&!editandoEvento.descricao.trim()){showT("Descreva o compromisso.","erro");return;}
+
+  const mudouDataOuHorario = eventoOriginalEdicao && (
+    eventoOriginalEdicao.data!==editandoEvento.data ||
+    eventoOriginalEdicao.horario!==editandoEvento.horario ||
+    eventoOriginalEdicao.horarioFim!==editandoEvento.horarioFim
+  );
+
+  if(editandoEvento.grupoRecorrencia && mudouDataOuHorario){
+    setMostrarEscolhaRecorrencia(true);
+    return;
+  }
+  salvarSomenteEsteEvento();
+}
+
+async function salvarSomenteEsteEvento(){
+  await updateItem("age",editandoEvento.id,{
+    tipo:editandoEvento.tipo,
+    pacienteNome:editandoEvento.pacienteNome,
+    profissional:editandoEvento.profissional,
+    descricao:editandoEvento.descricao,
+    horario:editandoEvento.horario,
+    horarioFim:editandoEvento.horarioFim,
+    data:editandoEvento.data,
+    modalidade:editandoEvento.modalidade
+  });
+  setAgenda(agenda.map(ev=>ev.id===editandoEvento.id?editandoEvento:ev));
+  setMostrarEscolhaRecorrencia(false);
+  setEditandoEvento(null);
+  showT("Evento atualizado!");
+}
+
+async function salvarEsteEProximosRecorrencia(){
+  const original=eventoOriginalEdicao;
+  const deltaDias=calcularDiasEntre(original.data,editandoEvento.data);
+  const [ddO,mmO,yyyyO]=original.data.split("/");
+  const dataOriginalObj=new Date(Number(yyyyO),Number(mmO)-1,Number(ddO));
+
+  const futuras=agenda.filter(e=>{
+    if(e.grupoRecorrencia!==original.grupoRecorrencia)return false;
+    const [d2,m2,y2]=e.data.split("/");
+    const dataE=new Date(Number(y2),Number(m2)-1,Number(d2));
+    return dataE>=dataOriginalObj;
+  });
+
+  const resultados=await Promise.all(futuras.map(async f=>{
+    let novaData=f.data;
+    if(f.id!==editandoEvento.id){
+      const [d2,m2,y2]=f.data.split("/");
+      const dataF=new Date(Number(y2),Number(m2)-1,Number(d2));
+      dataF.setDate(dataF.getDate()+deltaDias);
+      novaData=`${String(dataF.getDate()).padStart(2,"0")}/${String(dataF.getMonth()+1).padStart(2,"0")}/${dataF.getFullYear()}`;
+    }else{
+      novaData=editandoEvento.data;
+    }
+    const dadosAtualizados={
       pacienteNome:editandoEvento.pacienteNome,
       profissional:editandoEvento.profissional,
-      descricao:editandoEvento.descricao,
+      modalidade:editandoEvento.modalidade,
       horario:editandoEvento.horario,
       horarioFim:editandoEvento.horarioFim,
-      data:editandoEvento.data,
-      modalidade:editandoEvento.modalidade
-    });
-    setAgenda(agenda.map(ev=>ev.id===editandoEvento.id?editandoEvento:ev));
-    setEditandoEvento(null);
-    showT("Evento atualizado!");
-  }
+      data:novaData
+    };
+    await updateItem("age",f.id,dadosAtualizados);
+    return {...f,...dadosAtualizados};
+  }));
+
+  const idsAtualizados=new Set(resultados.map(r=>r.id));
+  setAgenda(agenda.map(e=>idsAtualizados.has(e.id)?resultados.find(r=>r.id===e.id):e));
+  setMostrarEscolhaRecorrencia(false);
+  setEditandoEvento(null);
+  showT(`${resultados.length} sessões atualizadas!`);
+}
 
   async function registrarStatusSessao(status){
     const paciente = pacientes.find(p=>p.nome===editandoEvento.pacienteNome);
@@ -2058,6 +2134,7 @@ const ABAS_SECUNDARIAS=[
     </div>
   </div>
 </div>}
+
 {editandoEvento&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16}} onClick={()=>setEditandoEvento(null)}>
   <div style={{background:"#fff",borderRadius:14,padding:28,width:"100%",maxWidth:440,boxShadow:"0 8px 40px rgba(0,0,0,0.2)",maxHeight:"90vh",overflowY:"auto"}} onClick={e=>e.stopPropagation()}>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18}}>
@@ -2111,7 +2188,7 @@ const ABAS_SECUNDARIAS=[
       </select>
     </div>
 
-    <button onClick={salvarEdicaoEvento} style={{width:"100%",padding:13,background:"#2a7a4a",color:"#fff",border:"none",borderRadius:9,fontSize:15,fontWeight:700,cursor:"pointer",fontFamily:"sans-serif",marginBottom: editandoEvento.tipo==="sessao" ? 18 : 0}}>✓ Salvar alterações</button>
+    <button onClick={confirmarSalvarEdicao} style={{width:"100%",padding:13,background:"#2a7a4a",color:"#fff",border:"none",borderRadius:9,fontSize:15,fontWeight:700,cursor:"pointer",fontFamily:"sans-serif",marginBottom: editandoEvento.tipo==="sessao" ? 18 : 0}}>✓ Salvar alterações</button>
 
 {editandoEvento.tipo==="sessao"&&<button onClick={()=>{
   const pac=pacientes.find(x=>x.nome===editandoEvento.pacienteNome);
