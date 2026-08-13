@@ -17,7 +17,6 @@ import { AbaDiario } from "./AbaDiario";
 import { AbaDocumentos } from "./AbaDocumentos";
 import { SolicitarPagamentoModal } from "./SolicitarPagamentoModal";
 import { AbaOrientacoes } from "./AbaOrientacoes";
-
 // ── HELPERS ──────────────────────────────────────────────────────────────────
 const fCPF = r => { const d = r.replace(/\D/g,"").slice(0,11); return d.replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d{1,2})$/,"$1-$2"); };
 const fTel = r => { const d = r.replace(/\D/g,"").slice(0,11); return d.length<=10?d.replace(/(\d{2})(\d{4})(\d{0,4})/,"($1) $2-$3").replace(/-$/,""):d.replace(/(\d{2})(\d{5})(\d{0,4})/,"($1) $2-$3").replace(/-$/,""); };
@@ -1556,7 +1555,6 @@ const ABAS_SECUNDARIAS=[
 {k:"notificacoes",l:"Notificações",icon:"notificacoes"},
 {k:"inativados",l:`Inativados (${pacientesInativos.length})`,icon:"pacientes"},
 {k:"titulares",l:`Titulares (${titulares.length})`,icon:"titulares"},
-import { AbaOrientacoes } from "./AbaOrientacoes";
 ];
 
   return(
