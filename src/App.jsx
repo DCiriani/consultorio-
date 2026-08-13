@@ -2214,6 +2214,17 @@ const ABAS_SECUNDARIAS=[
     </div>}
   </div>
 </div>}
+{mostrarEscolhaRecorrencia&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",zIndex:1100,display:"flex",alignItems:"center",justifyContent:"center",padding:16}} onClick={()=>setMostrarEscolhaRecorrencia(false)}>
+  <div style={{background:"#fff",borderRadius:14,padding:24,width:"100%",maxWidth:380,boxShadow:"0 8px 40px rgba(0,0,0,0.2)"}} onClick={e=>e.stopPropagation()}>
+    <h3 style={{margin:"0 0 8px",color:"#1a3a2a",fontSize:16,fontFamily:"Georgia,serif"}}>Este evento faz parte de uma recorrência</h3>
+    <p style={{fontFamily:"sans-serif",fontSize:13,color:"#5a7a6a",marginBottom:16}}>Você alterou a data ou o horário. Aplicar essa mudança a quais eventos?</p>
+    <div style={{display:"flex",flexDirection:"column",gap:8}}>
+      <button onClick={salvarSomenteEsteEvento} style={{padding:"11px 14px",borderRadius:8,border:"1.5px solid #c8ddd0",background:"#fff",cursor:"pointer",fontSize:14,fontFamily:"sans-serif",fontWeight:600,textAlign:"left",color:"#1a3a2a"}}>Somente este evento</button>
+      <button onClick={salvarEsteEProximosRecorrencia} style={{padding:"11px 14px",borderRadius:8,border:"none",background:"#2a7a4a",cursor:"pointer",fontSize:14,fontFamily:"sans-serif",fontWeight:600,textAlign:"left",color:"#fff"}}>Este evento e os próximos</button>
+      <button onClick={()=>setMostrarEscolhaRecorrencia(false)} style={{padding:"9px 14px",borderRadius:8,border:"none",background:"none",cursor:"pointer",fontSize:13,fontFamily:"sans-serif",fontWeight:600,textAlign:"center",color:"#888"}}>Cancelar</button>
+    </div>
+  </div>
+</div>}
 {aba==="dashboard"&&<>
   <section style={CARD2}>
   <h2 style={{
