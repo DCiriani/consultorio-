@@ -18,9 +18,12 @@
 // ============================================================================
 
 import { useState } from "react";
+import { auth } from "./firebase";
 
 export function SolicitarPagamentoModal({ paciente, onClose }) {
-  const [valor, setValor] = useState("");
+  const [valor, setValor] = useState(paciente.valorHabitualPagamento || "");
+  const [quantidadeSessoes, setQuantidadeSessoes] = useState(Number.isInteger(paciente.quantidadeHabitualSessoes) && paciente.quantidadeHabitualSessoes >= 1 && paciente.quantidadeHabitualSessoes <= 8 ? String(paciente.quantidadeHabitualSessoes) : "");
+  const [observacao, setObservacao] = useState("");
   const [gerando, setGerando] = useState(false);
   const [erro, setErro] = useState(null);
   const [link, setLink] = useState(null);
@@ -29,22 +32,31 @@ export function SolicitarPagamentoModal({ paciente, onClose }) {
   const gerarLink = async () => {
     setErro(null);
     const valorNumerico = Number(valor.replace(",", "."));
-    if (!valorNumerico || valorNumerico <= 0) {
+    if (!Number.isFinite(valorNumerico) || valorNumerico <= 0) {
       setErro("Informa um valor válido.");
       return;
     }
 
+    const quantidade = Number(quantidadeSessoes);
+    if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 8) {
+      setErro("Selecione de 1 a 8 sessões.");
+      return;
+    }
     setGerando(true);
     try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
       const r = await fetch("/api/pagamento", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           rota: "solicitar",
           pacienteId: paciente.id,
           pacienteNome: paciente.nome,
           cpf: paciente.cpf || "",
           valor,
+          quantidadeSessoes: quantidade,
+          observacao: observacao.trim(),
         }),
       });
       const data = await r.json();
@@ -64,7 +76,7 @@ export function SolicitarPagamentoModal({ paciente, onClose }) {
   };
 
   const abrirWhatsApp = () => {
-    const msg = encodeURIComponent(`Olá! Segue o link para pagamento da sessão:\n\n${link}`);
+    const msg = encodeURIComponent(`Olá! Segue o link para pagamento ${quantidadeSessoes === "1" ? "da sessão" : `de ${quantidadeSessoes} sessões`}:\n\n${link}`);
     window.open(`https://wa.me/?text=${msg}`, "_blank");
   };
 
@@ -87,7 +99,18 @@ export function SolicitarPagamentoModal({ paciente, onClose }) {
               placeholder="ex: 200,00"
               style={estilos.input}
               autoFocus
+              disabled={gerando}
             />
+            <label style={{...estilos.rotulo,marginTop:14}}>Quantidade de sessões</label>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:7}} role="group" aria-label="Quantidade de sessões">
+              {Array.from({length:8},(_,i)=>String(i+1)).map(n=><button key={n} type="button" disabled={gerando} aria-pressed={quantidadeSessoes===n} onClick={()=>setQuantidadeSessoes(n)} style={{...estilos.botaoSessao,background:quantidadeSessoes===n?"#2a7a4a":"#fff",color:quantidadeSessoes===n?"#fff":"#1a3a2a"}}>{n}</button>)}
+            </div>
+            <label htmlFor="obs-pag-link" style={{...estilos.rotulo,marginTop:14}}>Observação interna (opcional)</label>
+            <textarea id="obs-pag-link" value={observacao} onChange={e=>setObservacao(e.target.value)} maxLength={300} rows={2} disabled={gerando} placeholder="Ex.: valor acordado de paciente antigo" style={{...estilos.input,resize:"vertical"}}/>
+            <p style={{...estilos.avisoFinal,marginTop:5}}>Somente para controle financeiro. Não inclua informações clínicas. Não aparece no link nem no checkout.</p>
+            {quantidadeSessoes && Number.isFinite(Number(valor.replace(",","."))) && Number(valor.replace(",","."))>0 && <div style={{...estilos.blocoLink,marginTop:10}}>
+              <strong>{quantidadeSessoes} {quantidadeSessoes==="1"?"sessão":"sessões"}</strong><div style={{fontSize:12,marginTop:4}}>Valor por sessão: {(Number(valor.replace(",","."))/Number(quantidadeSessoes)).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</div>
+            </div>}
             {erro && <p style={estilos.erro}>{erro}</p>}
             <button onClick={gerarLink} disabled={gerando} style={estilos.botaoGerar}>
               {gerando ? "Gerando..." : "Gerar link de pagamento"}
@@ -99,6 +122,7 @@ export function SolicitarPagamentoModal({ paciente, onClose }) {
           <div>
             <div style={estilos.blocoLink}>
               <div style={estilos.rotulo}>Link gerado</div>
+              <p style={{fontSize:13,margin:"0 0 8px"}}>{quantidadeSessoes} {quantidadeSessoes==="1"?"sessão":"sessões"} · R$ {valor}</p>
               <div style={estilos.linkTexto}>{link}</div>
               <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
                 <button onClick={copiarLink} style={estilos.botaoCopiar}>
@@ -122,13 +146,14 @@ export function SolicitarPagamentoModal({ paciente, onClose }) {
 
 const estilos = {
   fundo: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 },
-  caixa: { background: "#fff", borderRadius: 14, padding: 28, width: "100%", maxWidth: 420, boxShadow: "0 8px 40px rgba(0,0,0,0.2)" },
+  caixa: { background: "#fff", borderRadius: 14, padding: 28, width: "100%", maxWidth: 420, maxHeight: "90vh", overflowY: "auto", boxShadow: "0 8px 40px rgba(0,0,0,0.2)" },
   cabecalho: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 },
   titulo: { margin: 0, color: "#1a3a2a", fontSize: 18, fontFamily: "Georgia,serif" },
   botaoFechar: { background: "none", border: "none", fontSize: 20, cursor: "pointer", color: "#888" },
   subtitulo: { fontSize: 13, color: "#5a7a6a", fontFamily: "sans-serif", margin: "0 0 18px" },
   rotulo: { display: "block", fontSize: 11, fontWeight: 700, color: "#4a6a5a", marginBottom: 6, fontFamily: "sans-serif", textTransform: "uppercase", letterSpacing: "0.04em" },
   input: { width: "100%", padding: "11px 14px", border: "1.5px solid #c8ddd0", borderRadius: 8, fontSize: 15, fontFamily: "sans-serif", boxSizing: "border-box", background: "#fafdfa", color: "#1a3a2a", outline: "none" },
+  botaoSessao: {border:"1px solid #c8ddd0",borderRadius:8,padding:"10px 4px",fontSize:15,fontWeight:700,cursor:"pointer"},
   erro: { color: "#c0392b", fontSize: 13, fontFamily: "sans-serif", marginTop: 8 },
   botaoGerar: { width: "100%", marginTop: 16, padding: 13, background: "#2a7a4a", color: "#fff", border: "none", borderRadius: 10, fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "sans-serif" },
   blocoLink: { background: "#e8f4ec", border: "1px solid #b0d8bc", borderRadius: 10, padding: 14 },
