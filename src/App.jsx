@@ -46,6 +46,10 @@ function criarReconhecimentoVoz(onResultado, onErro){
 const fCEP = r => { const d=r.replace(/\D/g,"").slice(0,8); return d.replace(/(\d{5})(\d{0,3})/,"$1-$2").replace(/-$/,""); };
 const HOJE = () => new Date().toLocaleDateString("pt-BR");
 const FORMAS = ["Pix","Cartão de Débito","Cartão de Crédito","Dinheiro"];
+const QTD_SESSOES_PAGAMENTO = [1,2,3,4,5,6,7,8];
+const qtdPagamentoValida = v => Number.isInteger(Number(v)) && Number(v)>=1 && Number(v)<=8;
+const qtdHabitual = p => qtdPagamentoValida(p?.quantidadeHabitualSessoes) ? String(p.quantidadeHabitualSessoes) : "";
+const textoQtd = r => qtdPagamentoValida(r.quantidadeSessoes) ? String(r.quantidadeSessoes) : "Não informado";
 
 // ── HELPERS DO DASHBOARD ─────────────────────────────────────────────────────
 const DIAS_SEMANA_CURTO = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
@@ -401,6 +405,20 @@ function ModalFicha({p,titulares,registros,evolucoes,setEvolucoes,showT,paciente
   const Row=({l,v})=>v?<div style={{display:"flex",gap:12,padding:"8px 0",borderBottom:"1px solid #eef4ec",fontFamily:"sans-serif"}}><span style={{fontSize:11,fontWeight:700,color:"#4a6a5a",textTransform:"uppercase",width:110,flexShrink:0}}>{l}</span><span style={{fontSize:14,color:"#1a3a2a"}}>{v}</span></div>:null;
   const tits=titulares.filter(t=>t.pacienteId===p.id);
   const pacienteAtual=pacientes.find(x=>x.id===p.id)||p;
+  const [valorHabitual,setValorHabitual]=useState(pacienteAtual.valorHabitualPagamento||"");
+  const [sessoesHabituais,setSessoesHabituais]=useState(qtdHabitual(pacienteAtual));
+  const [salvandoHabitual,setSalvandoHabitual]=useState(false);
+  async function salvarPagamentoHabitual(){
+    const v=valorHabitual.trim(), n=Number(v.replace(",","."));
+    if(v&&(!/^\d+(?:[,.]\d{1,2})?$/.test(v)||!Number.isFinite(n)||n<=0)){showT("Informe um valor habitual válido.","erro");return;}
+    if(sessoesHabituais&&!qtdPagamentoValida(sessoesHabituais)){showT("Selecione de 1 a 8 sessões.","erro");return;}
+    if(Boolean(v)!==Boolean(sessoesHabituais)){showT("Preencha valor e sessões, ou deixe ambos vazios.","erro");return;}
+    const dados={valorHabitualPagamento:v?n.toFixed(2).replace(".",","):"",quantidadeHabitualSessoes:sessoesHabituais?Number(sessoesHabituais):null};
+    setSalvandoHabitual(true);
+    try{await updateDoc(doc(db,"pacientes",p.id),dados);setPacientes(prev=>prev.map(x=>x.id===p.id?{...x,...dados}:x));setValorHabitual(dados.valorHabitualPagamento);showT("Pagamento habitual salvo.");}
+    catch{showT("Não foi possível salvar o pagamento habitual.","erro");}
+    finally{setSalvandoHabitual(false);}
+  }
 
   async function atualizarTipoPagamento(novoTipo){
     let dados={tipoPagamento:novoTipo};
@@ -615,6 +633,15 @@ function ModalFicha({p,titulares,registros,evolucoes,setEvolucoes,showT,paciente
               <button onClick={renovarPacote} style={{padding:"5px 12px",borderRadius:6,border:"none",background:"#2a7a4a",color:"#fff",cursor:"pointer",fontSize:12,fontWeight:600}}>Renovar pacote</button>
             </div>
           }
+          <div style={{border:"1px solid #dbe8df",borderRadius:8,padding:12,margin:"12px 0",fontFamily:"sans-serif"}}>
+            <div style={{fontSize:13,fontWeight:700,color:"#1a3a2a",marginBottom:9}}>Pagamento habitual (opcional)</div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+              <div><label style={LBS}>Valor (R$)</label><input style={INS} value={valorHabitual} onChange={e=>setValorHabitual(e.target.value)} placeholder="ex: 500,00"/></div>
+              <div><label style={LBS}>Sessões</label><select style={INS} value={sessoesHabituais} onChange={e=>setSessoesHabituais(e.target.value)}><option value="">Não definido</option>{QTD_SESSOES_PAGAMENTO.map(n=><option key={n} value={n}>{n}</option>)}</select></div>
+            </div>
+            <p style={{fontSize:12,color:"#5a7a6a",margin:"8px 0"}}>Sugestão para novos pagamentos, sempre editável. Não altera o saldo de sessões do plano.</p>
+            <button disabled={salvandoHabitual} onClick={salvarPagamentoHabitual} style={{padding:"8px 12px",border:0,borderRadius:7,background:"#2a7a4a",color:"#fff",cursor:"pointer"}}>{salvandoHabitual?"Salvando...":"Salvar pagamento habitual"}</button>
+          </div>
           <div style={{fontSize:11,fontWeight:700,color:"#2a5a3a",fontFamily:"sans-serif",textTransform:"uppercase",margin:"14px 0 8px"}}>Contato de emergência</div>
           <Row l="Nome" v={p.emergNome}/><Row l="Parentesco" v={p.emergParentesco}/><Row l="Telefone" v={p.emergTel}/>
           <div style={{fontSize:11,fontWeight:700,color:"#2a5a3a",fontFamily:"sans-serif",textTransform:"uppercase",margin:"14px 0 8px"}}>Endereço</div>
@@ -642,11 +669,12 @@ function ModalFicha({p,titulares,registros,evolucoes,setEvolucoes,showT,paciente
             : <>
               <div style={{display:"flex",flexDirection:"column",gap:6,marginBottom:12}}>
                {pagsFiltrados.map(r=>(
-                  <div key={r.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 12px",background:"#f7faf8",borderRadius:7,fontFamily:"sans-serif",fontSize:13}}>
+                  <div key={r.id} style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:10,padding:"8px 12px",background:"#f7faf8",borderRadius:7,fontFamily:"sans-serif",fontSize:13}}>
                     <span style={{color:"#4a6a5a",minWidth:70}}>{r.data}</span>
                     <span style={{...{padding:"2px 8px",borderRadius:20,fontSize:11,fontWeight:600},...chipColor(r.pagamento)}}>{r.pagamento}</span>
                     <span style={{fontWeight:700,marginLeft:"auto"}}>{r.valor!=="—"?`R$ ${r.valor}`:"—"}</span>
                     {r.nfEmitida&&<span title="NF emitida" style={{fontSize:14}}>✅</span>}
+                    <div style={{width:"100%",fontSize:12,color:"#5a7a6a"}}>Sessões: {textoQtd(r)}{r.observacao&&<div style={{overflowWrap:"anywhere"}}>Observação: {r.observacao}</div>}</div>
                   </div>
                 ))}
               </div>
@@ -1091,7 +1119,7 @@ function AbaRelatorio({registros,setRegistros,pacientes,titulares}){
         <div style={{overflowX:"auto"}}>
           <table style={{width:"100%",borderCollapse:"collapse",fontFamily:"sans-serif",fontSize:13}}>
             <thead><tr style={{background:"#f4f6f0"}}>
-              {["Paciente","CPF","Data","Titular","Pagamento","Valor","NF"].map(h=><th key={h} style={{textAlign:"left",padding:"10px 12px",fontSize:11,fontWeight:700,color:"#4a6a5a",borderBottom:"2px solid #deeade",textTransform:"uppercase",letterSpacing:"0.04em",whiteSpace:"nowrap"}}>{h}</th>)}
+              {["Paciente","CPF","Data","Titular","Pagamento","Valor","Sessões","NF"].map(h=><th key={h} style={{textAlign:"left",padding:"10px 12px",fontSize:11,fontWeight:700,color:"#4a6a5a",borderBottom:"2px solid #deeade",textTransform:"uppercase",letterSpacing:"0.04em",whiteSpace:"nowrap"}}>{h}</th>)}
             </tr></thead>
             <tbody>{regs.map((r,i)=>{
               const pac=pacientes.find(p=>p.nome===r.nome);
@@ -1105,6 +1133,7 @@ function AbaRelatorio({registros,setRegistros,pacientes,titulares}){
                 <td style={{padding:"9px 12px",borderBottom:"1px solid #eef4ec",borderTop:novoGrupo&&i>0?"2px solid #c8ddd0":"none"}}>{tit?<span style={{fontSize:12}}>{tit.nome}<br/><span style={{color:"#888"}}>{tit.cpf}</span></span>:<span style={{color:"#aaa",fontSize:12}}>Próprio</span>}</td>
                 <td style={{padding:"9px 12px",borderBottom:"1px solid #eef4ec",borderTop:novoGrupo&&i>0?"2px solid #c8ddd0":"none"}}><span style={{...{padding:"3px 8px",borderRadius:20,fontSize:11,fontWeight:600},...chipColor(r.pagamento)}}>{r.pagamento}</span></td>
                 <td style={{padding:"9px 12px",borderBottom:"1px solid #eef4ec",fontWeight:600,borderTop:novoGrupo&&i>0?"2px solid #c8ddd0":"none"}}>{r.valor!=="—"?`R$ ${r.valor}`:"—"}</td>
+                <td style={{padding:"9px 12px",borderBottom:"1px solid #eef4ec",borderTop:novoGrupo&&i>0?"2px solid #c8ddd0":"none"}}>{textoQtd(r)}</td>
                 <td style={{padding:"9px 12px",borderBottom:"1px solid #eef4ec",textAlign:"center",borderTop:novoGrupo&&i>0?"2px solid #c8ddd0":"none"}}>
                   <input type="checkbox" checked={!!r.nfEmitida} onChange={()=>toggleNF(r)} style={{accentColor:"#2a7a4a",width:16,height:16,cursor:"pointer"}} title={r.nfEmitida?"NF emitida":"Marcar como emitida"}/>
                 </td>
@@ -1245,6 +1274,7 @@ const pagamentosPendentesDash = registrosComData
 
   const [nome,setNome]=useState("");const [pacSel,setPacSel]=useState(null);
   const [pagamento,setPagamento]=useState("");const [valor,setValor]=useState("");
+  const [quantidadeSessoes,setQuantidadeSessoes]=useState("");const [observacaoPagamento,setObservacaoPagamento]=useState("");
   const [data,setData]=useState(HOJE());
   const [titularOpcao,setTitularOpcao]=useState("proprio");const [titularSel,setTitularSel]=useState(null);
   const [sugestoes,setSugestoes]=useState([]);const [sidx,setSidx]=useState(-1);
@@ -1308,6 +1338,7 @@ const [sugestoesEvento,setSugestoesEvento]=useState([]);
 
   function selPac(p){
     setNome(p.nome);setPacSel(p);setSugestoes([]);setSidx(-1);
+    setValor(p.valorHabitualPagamento||"");setQuantidadeSessoes(qtdHabitual(p));setObservacaoPagamento("");
     const tit=titulares.find(t=>t.pacienteId===p.id);
     if(tit){setTitularOpcao("outro");setTitularSel(tit);}
     else{setTitularOpcao("proprio");setTitularSel(null);}
@@ -1324,11 +1355,12 @@ const [sugestoesEvento,setSugestoesEvento]=useState([]);
 
   async function registrar(){
     if(!nome||!pagamento){showT("Selecione o paciente e a forma de pagamento.","erro");return;}
+    if(!qtdPagamentoValida(quantidadeSessoes)){showT("Selecione de 1 a 8 sessões.","erro");return;}
     setSalvandoPag(true);
-    const novo={data,nome,cpf:pacSel?.cpf||"",pagamento,valor:valor||"—",titularId:titularOpcao==="outro"?titularSel?.id:null,nfEmitida:false};
+    const novo={data,nome,cpf:pacSel?.cpf||"",pagamento,valor:valor||"—",titularId:titularOpcao==="outro"?titularSel?.id:null,nfEmitida:false,quantidadeSessoes:Number(quantidadeSessoes),observacao:observacaoPagamento.trim()};
     const novoId=await addItem("reg",novo);
     const a=[{...novo,id:novoId},...registros];setRegistros(a);
-    setNome("");setPacSel(null);setPagamento("");setValor("");setTitularOpcao("proprio");setTitularSel(null);
+    setNome("");setPacSel(null);setPagamento("");setValor("");setQuantidadeSessoes("");setObservacaoPagamento("");setTitularOpcao("proprio");setTitularSel(null);
     nomeRef.current?.focus();showT("Pagamento registrado!");setSalvandoPag(false);
   }
 
@@ -1642,7 +1674,7 @@ const ABAS_SECUNDARIAS=[
         <div style={{width:"100%",maxWidth:540}}><FormPaciente onSalvo={salvarNovoPac} onVoltar={()=>setModalCad(false)} titulo="Novo paciente" salvando={salvandoPac}/></div>
       </div>}
       {editandoReg&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16}} onClick={()=>setEditandoReg(null)}>
-        <div style={{background:"#fff",borderRadius:14,padding:28,width:"100%",maxWidth:420,boxShadow:"0 8px 40px rgba(0,0,0,0.2)"}} onClick={e=>e.stopPropagation()}>
+        <div style={{background:"#fff",borderRadius:14,padding:28,width:"100%",maxWidth:420,maxHeight:"90vh",overflowY:"auto",boxShadow:"0 8px 40px rgba(0,0,0,0.2)"}} onClick={e=>e.stopPropagation()}>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18}}>
             <h3 style={{margin:0,color:"#1a3a2a",fontSize:18,fontFamily:"Georgia,serif"}}>Editar pagamento</h3>
             <button onClick={()=>setEditandoReg(null)} style={{background:"none",border:"none",fontSize:20,cursor:"pointer",color:"#888"}}>✕</button>
@@ -1664,7 +1696,9 @@ const ABAS_SECUNDARIAS=[
               </select>
             </div>
           </div>
-          <button onClick={async()=>{await updateItem("reg",editandoReg.id,{data:editandoReg.data,pagamento:editandoReg.pagamento,valor:editandoReg.valor});setRegistros(registros.map(r=>r.id===editandoReg.id?editandoReg:r));setEditandoReg(null);showT("Pagamento atualizado!");}} style={{width:"100%",padding:13,background:"#2a7a4a",color:"#fff",border:"none",borderRadius:9,fontSize:15,fontWeight:700,cursor:"pointer",fontFamily:"sans-serif"}}>✓ Salvar alterações</button>
+          <div style={{marginBottom:12}}><label style={LBS}>Quantidade de sessões</label><select style={INS} value={qtdPagamentoValida(editandoReg.quantidadeSessoes)?String(editandoReg.quantidadeSessoes):""} onChange={e=>setEditandoReg({...editandoReg,quantidadeSessoes:e.target.value?Number(e.target.value):null})}><option value="">Não informado</option>{QTD_SESSOES_PAGAMENTO.map(n=><option key={n} value={n}>{n}</option>)}</select></div>
+          <div style={{marginBottom:12}}><label style={LBS}>Observação interna (opcional)</label><textarea style={{...INS,resize:"vertical"}} rows={2} maxLength={300} value={editandoReg.observacao||""} onChange={e=>setEditandoReg({...editandoReg,observacao:e.target.value})} placeholder="Apenas informações financeiras."/></div>
+          <button onClick={async()=>{const dados={data:editandoReg.data,pagamento:editandoReg.pagamento,valor:editandoReg.valor,quantidadeSessoes:qtdPagamentoValida(editandoReg.quantidadeSessoes)?Number(editandoReg.quantidadeSessoes):null,observacao:(editandoReg.observacao||"").trim()};try{await updateDoc(doc(db,"pagamentos",editandoReg.id),dados);setRegistros(prev=>prev.map(r=>r.id===editandoReg.id?{...r,...dados}:r));setEditandoReg(null);showT("Pagamento atualizado!");}catch{showT("Não foi possível atualizar o pagamento.","erro");}}} style={{width:"100%",padding:13,background:"#2a7a4a",color:"#fff",border:"none",borderRadius:9,fontSize:15,fontWeight:700,cursor:"pointer",fontFamily:"sans-serif"}}>✓ Salvar alterações</button>
         </div>
       </div>}
 
@@ -2385,7 +2419,7 @@ const ABAS_SECUNDARIAS=[
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"14px 20px",marginBottom:20}}>
             <div style={{position:"relative",gridColumn:"1/-1"}}>
               <label style={LBS}>Paciente</label>
-              <input ref={nomeRef} style={{...INS,fontSize:16,padding:"12px 16px"}} placeholder="Digite o nome para buscar..." value={nome} autoComplete="off" onChange={e=>{setNome(e.target.value);setPacSel(null);setTitularOpcao("proprio");setTitularSel(null);}} onKeyDown={hkd} onBlur={()=>setTimeout(()=>setSugestoes([]),150)}/>
+              <input ref={nomeRef} style={{...INS,fontSize:16,padding:"12px 16px"}} placeholder="Digite o nome para buscar..." value={nome} autoComplete="off" onChange={e=>{setNome(e.target.value);setPacSel(null);setValor("");setQuantidadeSessoes("");setObservacaoPagamento("");setTitularOpcao("proprio");setTitularSel(null);}} onKeyDown={hkd} onBlur={()=>setTimeout(()=>setSugestoes([]),150)}/>
               {sugestoes.length>0&&<ul style={{position:"absolute",top:"100%",left:0,right:0,background:"#fff",border:"1.5px solid #c8ddd0",borderRadius:8,zIndex:100,listStyle:"none",margin:0,padding:"4px 0",boxShadow:"0 8px 24px rgba(0,40,20,0.12)",maxHeight:220,overflowY:"auto"}}>
                 {sugestoes.map((p,i)=><li key={i} style={{padding:"10px 16px",cursor:"pointer",display:"flex",gap:8,alignItems:"center",fontFamily:"sans-serif",fontSize:14,background:i===sidx?"#e8f4ec":"#fff"}} onMouseDown={()=>selPac(p)}>
                   <span style={{fontWeight:600}}>{p.nome}</span><span style={{color:"#888",fontSize:12}}>{p.cpf}</span>
@@ -2428,6 +2462,8 @@ const ABAS_SECUNDARIAS=[
             </div>
             <div><label style={LBS}>Data</label><input style={INS} type="text" inputMode="numeric" placeholder="DD/MM/AAAA" maxLength={10} value={data} onChange={e=>setData(fData(e.target.value))}/></div>
             <div><label style={LBS}>Valor (R$)</label><input style={INS} placeholder="ex: 200,00" value={valor} onChange={e=>setValor(e.target.value)}/></div>
+            <div><label style={LBS}>Quantidade de sessões</label><select style={INS} value={quantidadeSessoes} onChange={e=>setQuantidadeSessoes(e.target.value)}><option value="">Selecione...</option>{QTD_SESSOES_PAGAMENTO.map(n=><option key={n} value={n}>{n}</option>)}</select></div>
+            <div style={{gridColumn:"1/-1"}}><label style={LBS}>Observação interna (opcional)</label><textarea style={{...INS,resize:"vertical"}} rows={2} maxLength={300} value={observacaoPagamento} onChange={e=>setObservacaoPagamento(e.target.value)} placeholder="Apenas informações financeiras, sem conteúdo clínico."/></div>
           </div>
           <button onClick={registrar} disabled={salvandoPag} style={{width:"100%",padding:12,background:"#2a7a4a",color:"#fff",border:"none",borderRadius:10,fontSize:16,fontWeight:700,cursor:"pointer",fontFamily:"sans-serif",opacity:salvandoPag?0.7:1}}>
             {salvandoPag?"Salvando...":"✓ Registrar pagamento"}
@@ -2442,12 +2478,14 @@ const ABAS_SECUNDARIAS=[
   borderCollapse:"collapse",
   fontFamily:"sans-serif",
 }}>
-              <thead><tr>{["Data","Paciente","Pagamento","Valor",""].map(h=><th key={h} style={{textAlign:"left",padding:"10px 12px",fontSize:11,fontWeight:700,color:"#4a6a5a",borderBottom:"2px solid #deeade",textTransform:"uppercase"}}>{h}</th>)}</tr></thead>
+              <thead><tr>{["Data","Paciente","Pagamento","Valor","Sessões","Observação",""].map(h=><th key={h} style={{textAlign:"left",padding:"10px 12px",fontSize:11,fontWeight:700,color:"#4a6a5a",borderBottom:"2px solid #deeade",textTransform:"uppercase"}}>{h}</th>)}</tr></thead>
               <tbody>{registrosFiltrados.slice(0,20).map(r=><tr key={r.id}>
                 <td style={{padding:"9px 12px",fontSize:13,borderBottom:"1px solid #eef4ec",whiteSpace:"nowrap"}}>{r.data}</td>
                 <td style={{padding:"9px 12px",fontSize:13,borderBottom:"1px solid #eef4ec",fontWeight:600}}>{r.nome}</td>
                 <td style={{padding:"9px 12px",fontSize:13,borderBottom:"1px solid #eef4ec"}}><span style={{...{padding:"3px 8px",borderRadius:20,fontSize:11,fontWeight:600},...chipColor(r.pagamento)}}>{r.pagamento}</span></td>
                 <td style={{padding:"9px 12px",fontSize:13,borderBottom:"1px solid #eef4ec",fontWeight:600}}>{r.valor!=="—"?`R$ ${r.valor}`:"—"}</td>
+                <td style={{padding:"9px 12px",fontSize:13,borderBottom:"1px solid #eef4ec"}}>{textoQtd(r)}</td>
+                <td style={{padding:"9px 12px",fontSize:12,borderBottom:"1px solid #eef4ec",minWidth:100,maxWidth:220,overflowWrap:"anywhere"}}>{r.observacao||"—"}</td>
                 <td style={{padding:"9px 12px",borderBottom:"1px solid #eef4ec",whiteSpace:"nowrap"}}>
                   <button onClick={()=>setEditandoReg({...r})} style={{background:"none",border:"none",color:"#2a7a4a",cursor:"pointer",fontSize:14,marginRight:8}} title="Editar">✎</button>
                   <button onClick={()=>excluirReg(r.id,r.nome)} style={{background:"none",border:"none",color:"#c0392b",cursor:"pointer",fontSize:14}} title="Excluir">✕</button>
