@@ -47,7 +47,7 @@ const fCEP = r => { const d=r.replace(/\D/g,"").slice(0,8); return d.replace(/(\
 const HOJE = () => new Date().toLocaleDateString("pt-BR");
 const FORMAS = ["Pix","Cartão de Débito","Cartão de Crédito","Dinheiro"];
 const QTD_SESSOES_PAGAMENTO = [1,2,3,4,5,6,7,8];
-const qtdPagamentoValida = v => Number.isInteger(Number(v)) && Number(v)>=1 && Number(v)<=8;
+const qtdPagamentoValida = v => (typeof v==="number"||typeof v==="string") && /^[1-8]$/.test(String(v));
 const qtdHabitual = p => qtdPagamentoValida(p?.quantidadeHabitualSessoes) ? String(p.quantidadeHabitualSessoes) : "";
 const textoQtd = r => qtdPagamentoValida(r.quantidadeSessoes) ? String(r.quantidadeSessoes) : "Não informado";
 
@@ -636,8 +636,8 @@ function ModalFicha({p,titulares,registros,evolucoes,setEvolucoes,showT,paciente
           <div style={{border:"1px solid #dbe8df",borderRadius:8,padding:12,margin:"12px 0",fontFamily:"sans-serif"}}>
             <div style={{fontSize:13,fontWeight:700,color:"#1a3a2a",marginBottom:9}}>Pagamento habitual (opcional)</div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-              <div><label style={LBS}>Valor (R$)</label><input style={INS} value={valorHabitual} onChange={e=>setValorHabitual(e.target.value)} placeholder="ex: 500,00"/></div>
-              <div><label style={LBS}>Sessões</label><select style={INS} value={sessoesHabituais} onChange={e=>setSessoesHabituais(e.target.value)}><option value="">Não definido</option>{QTD_SESSOES_PAGAMENTO.map(n=><option key={n} value={n}>{n}</option>)}</select></div>
+              <div><LBL t="Valor (R$)"/><input style={inp(false)} value={valorHabitual} onChange={e=>setValorHabitual(e.target.value)} placeholder="ex: 500,00"/></div>
+              <div><LBL t="Sessões"/><select style={sel(false)} value={sessoesHabituais} onChange={e=>setSessoesHabituais(e.target.value)}><option value="">Não definido</option>{QTD_SESSOES_PAGAMENTO.map(n=><option key={n} value={n}>{n}</option>)}</select></div>
             </div>
             <p style={{fontSize:12,color:"#5a7a6a",margin:"8px 0"}}>Sugestão para novos pagamentos, sempre editável. Não altera o saldo de sessões do plano.</p>
             <button disabled={salvandoHabitual} onClick={salvarPagamentoHabitual} style={{padding:"8px 12px",border:0,borderRadius:7,background:"#2a7a4a",color:"#fff",cursor:"pointer"}}>{salvandoHabitual?"Salvando...":"Salvar pagamento habitual"}</button>
