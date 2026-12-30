@@ -63,13 +63,27 @@ async function notificarPush(titulo, corpo, dataExtra) {
 //  ROTA: solicitar — gera o link de pagamento
 // ---------------------------------------------------------------------------
 async function rotaSolicitar(req, res) {
-  const { pacienteId, pacienteNome, cpf, valor, titularId } = req.body || {};
+  const { pacienteId, pacienteNome, cpf, valor, titularId, quantidadeSessoes, observacao } = req.body || {};
+  // Novos clientes enviam metadados estruturados; links antigos permanecem compatíveis.
+  const temMetadados = quantidadeSessoes !== undefined || observacao !== undefined;
+  if (temMetadados) {
+    const authorization = req.headers?.authorization || "";
+    if (!authorization.startsWith("Bearer ")) return res.status(401).json({erro:"Entre novamente para gerar o link."});
+    try { await admin.auth().verifyIdToken(authorization.slice(7)); }
+    catch { return res.status(401).json({erro:"Sessão inválida. Entre novamente."}); }
+    if (!Number.isInteger(quantidadeSessoes) || quantidadeSessoes < 1 || quantidadeSessoes > 8) return res.status(400).json({erro:"Selecione de 1 a 8 sessões."});
+    if (observacao !== undefined && (typeof observacao !== "string" || observacao.length > 300)) return res.status(400).json({erro:"Observação inválida (até 300 caracteres)."});
+  }
+  const metadadosPagamento = {
+    quantidadeSessoes: temMetadados ? quantidadeSessoes : null,
+    observacao: temMetadados ? (observacao || "").trim() : "",
+  };
 
   if (!pacienteId) return res.status(400).json({ erro: "Paciente não informado." });
   if (!pacienteNome) return res.status(400).json({ erro: "Nome do paciente ausente." });
 
   const valorCentavos = Math.round(Number(String(valor).replace(",", ".")) * 100);
-  if (!valorCentavos || valorCentavos <= 0) {
+  if (!Number.isSafeInteger(valorCentavos) || valorCentavos <= 0) {
     return res.status(400).json({ erro: "Informe um valor válido." });
   }
 
@@ -86,6 +100,7 @@ async function rotaSolicitar(req, res) {
     cpf: cpf || "",
     titularId: titularId || null,
     valorCentavos,
+    ...metadadosPagamento,
     status: "aguardando",
     checkoutUrl: null,
     criadoEm: admin.firestore.FieldValue.serverTimestamp(),
@@ -174,6 +189,8 @@ async function rotaWebhook(req, res) {
     valor: valorReais,
     titularId: pendente.titularId || null,
     nfEmitida: false,
+    quantidadeSessoes: Number.isInteger(pendente.quantidadeSessoes) && pendente.quantidadeSessoes >= 1 && pendente.quantidadeSessoes <= 8 ? pendente.quantidadeSessoes : null,
+    observacao: typeof pendente.observacao === "string" ? pendente.observacao.slice(0,300) : "",
     criadoEm: admin.firestore.FieldValue.serverTimestamp(),
     origemAutomatica: true,
     transactionNsu: transaction_nsu || null,
@@ -211,7 +228,7 @@ async function rotaWebhook(req, res) {
 const handler = async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") return res.status(200).end();
 
   const rota = req.query?.rota || req.body?.rota;
