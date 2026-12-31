@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {camposAssistidos} from "./fiscal/assistido.mjs";
 import {aplicarCompetencia} from "./fiscal/sugestoes.mjs";
 import {descricaoRascunho,pendenciasRascunho,resumoAgenda} from "./fiscal/revisao-simples.mjs";
 import {datasPrevistas,rascunhosDatasPagamento,datasConferidas} from "./fiscal/datas-sessoes.mjs";
@@ -12,6 +13,7 @@ export function RevisaoFiscal({itens,hoje,onVoltar}){
  const [confirmadas,setConfirmadas]=useState({});
  const [lote,setLote]=useState("");
  const [msgLote,setMsgLote]=useState("");
+ const [feedback,setFeedback]=useState("");
  const atual=itens[idx],d=dados[atual.id]||{};
  const datas=datasPrevistas(atual);
  const erros=[...new Set([...pendenciasRascunho(atual,d,hoje),...datasConferidas(atual,d,hoje)])],descricao=descricaoRascunho(atual,d,hoje);
@@ -20,6 +22,8 @@ export function RevisaoFiscal({itens,hoje,onVoltar}){
  function aplicar(){try{const res=aplicarCompetencia(itens,dados,lote,hoje);setDados(res.dados);setConfirmadas(s=>({...s,...Object.fromEntries(res.alterados.map(id=>[id,false]))}));setMsgLote("Competência preenchida em "+res.alterados.length+" nota(s). Datas já informadas foram mantidas.")}catch{setMsgLote("Informe uma competência válida, não futura.")}}
  const completas=itens.filter(x=>confirmadas[x.id]&&pendenciasRascunho(x,dados[x.id]||{},hoje).length===0&&datasConferidas(x,dados[x.id]||{},hoje).length===0).length;
  const t=atual.tomador;
+ const campos=camposAssistidos(atual,d,descricao);
+ async function copiarCampo(nome,valor){try{await navigator.clipboard.writeText(valor);setFeedback(nome+" copiado.")}catch{setFeedback("Não foi possível copiar. Selecione o texto manualmente.")}}
  return <section style={{background:"#fff",border:"1px solid #deeade",padding:16,borderRadius:12,display:"grid",gap:14,fontFamily:"sans-serif",color:"#1a3a2a"}}>
  <div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap",alignItems:"center"}}><div><h2 style={{margin:"0 0 6px"}}>Revisar notas</h2><div>{completas} de {itens.length} revisadas · {money(itens.reduce((a,x)=>a+x.valor,0))}</div></div><button style={{...btn,background:"#537568"}} onClick={()=>{if(window.confirm("Voltar à lista? A revisão temporária será descartada."))onVoltar()}}>Voltar à lista</button></div>
  <div style={{background:"#f4f8f4",padding:12,borderRadius:8}}><strong>Competência em lote (opcional)</strong><div style={{fontSize:12,margin:"5px 0"}}>Use apenas se a mesma competência fiscal for correta para estas notas. A data do pagamento não é usada como regra automática.</div><div style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}><label style={{flex:"1 1 180px",fontSize:13}}>Competência<input type="date" max={hoje} style={field} value={lote} onChange={e=>setLote(e.target.value)}/></label><button style={{...btn,opacity:lote?1:.5}} disabled={!lote} onClick={aplicar}>Preencher competências em branco</button></div>{msgLote&&<div role="status" style={{fontSize:12,marginTop:6}}>{msgLote}</div>}</div>
@@ -35,6 +39,11 @@ export function RevisaoFiscal({itens,hoje,onVoltar}){
  {agendaInfo.temOnline&&<div role="status" style={{fontSize:12,color:"#864719"}}>Há atendimentos online no histórico da agenda. O tratamento fiscal precisa ser confirmado antes de emitir; não serão convertidos em presenciais.</div>}
  {atual.candidatas?.length>0&&<details style={{fontSize:13}}><summary style={{cursor:"pointer"}}>Consultar agenda (opcional)</summary><div style={{maxHeight:160,overflowY:"auto",marginTop:6}}>{atual.candidatas.map(s=><div key={s.id} style={{padding:"4px 0"}}>{br(s.data)} {s.horario} · {s.modalidade==="online"?"Online":"Presencial"}</div>)}</div><div style={{fontSize:12}}>Comparecimentos registrados, sem vínculo confirmado com este pagamento.</div></details>}
  <div><strong>Descrição prevista (rascunho)</strong><p style={{margin:"6px 0",fontSize:13}}>{descricao||"Confira a quantidade do pagamento."}</p></div>
+ <details style={{border:"1px solid #c8ddd0",borderRadius:8,padding:12}}><summary style={{cursor:"pointer",fontWeight:700}}>Emissão assistida no portal oficial</summary>
+ <p style={{fontSize:13}}>Copie os dados para o emissor. Confira competência, serviço efetivamente prestado, tomador, tratamento fiscal e histórico no portal antes de emitir. Esta função não transmite nem marca notas como emitidas.</p>
+ <a href="https://www.nfse.gov.br/EmissorNacional/Dashboard" target="_blank" rel="noopener noreferrer" style={{...btn,display:"inline-block",textDecoration:"none",marginBottom:10}}>Abrir Emissor Nacional</a>
+ <div style={{display:"grid",gap:6}}>{campos.map(([nome,valor])=><div key={nome} style={{display:"flex",gap:8,alignItems:"center",justifyContent:"space-between",borderTop:"1px solid #edf1ed",padding:"6px 0"}}><div style={{minWidth:0,overflowWrap:"anywhere",fontSize:13}}><strong>{nome}</strong><br/>{valor||"Não informado"}</div><button type="button" style={{...btn,padding:"6px 10px",opacity:valor?1:.5}} disabled={!valor} onClick={()=>copiarCampo(nome,valor)}>Copiar</button></div>)}</div>
+ <div role="status" style={{fontSize:12,marginTop:6}}>{feedback}</div></details>
  {erros.length>0&&<div role="status" style={{fontSize:13,color:"#864719"}}>{erros.map((e,i)=><div key={i}>{e}</div>)}</div>}
  <p style={{fontSize:12,margin:0}}>Ao confirmar, você revisa os dados do pagamento, do tomador e da descrição prevista. Isso não confirma sessões realizadas nem a inexistência de nota anterior. Essas verificações e as regras fiscais continuam pendentes para a emissão real.</p>
  <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><button style={btn} disabled={idx===0} onClick={()=>setIdx(i=>i-1)}>Anterior</button><button style={{...btn,opacity:erros.length?.5:1}} disabled={!!erros.length} onClick={()=>{setConfirmadas(s=>({...s,[atual.id]:true}));if(idx<itens.length-1)setIdx(i=>i+1)}}>{confirmadas[atual.id]?"Revisada":"Confirmar revisão"}</button><button style={btn} disabled={idx===itens.length-1} onClick={()=>setIdx(i=>i+1)}>Próxima</button></div>

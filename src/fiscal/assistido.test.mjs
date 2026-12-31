@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {camposAssistidos} from './assistido.mjs';
+const sample={"valor":17000,"tomador":{"cpf":"529.982.247-25","nome":"Pessoa fictícia","cep":"38000-000","logradouro":"Rua fictícia","numero":"1","bairro":"Teste","cidade":"Uberaba","estado":"MG"}};
+const get=(a,b,c)=>Object.fromEntries(camposAssistidos(a,b,c));
+test("cpf somente dígitos",()=>assert.equal((()=>get(sample,{},"")["CPF do tomador"]==="52998224725")(),true));
+test("cep somente dígitos",()=>assert.equal((()=>get(sample,{},"").CEP==="38000000")(),true));
+test("valor em centavos",()=>assert.equal((()=>get(sample,{},"")["Valor do pagamento"]==="170,00")(),true));
+test("valor sem arredondamento",()=>assert.equal((()=>get({...sample,valor:688101},{},"")["Valor do pagamento"]==="6881,01")(),true));
+test("competência explícita",()=>assert.equal((()=>get(sample,{competencia:"2026-12-31"},"")["Competência informada"]==="31/12/2026")(),true));
+test("competência vazia não inventada",()=>assert.equal((()=>get(sample,{},"")["Competência informada"]==="")(),true));
+test("descrição literal",()=>assert.equal((()=>get(sample,{},"Descrição fictícia")["Descrição prevista"]==="Descrição fictícia")(),true));
+test("valor inválido bloqueado",()=>assert.equal((()=>get({...sample,valor:-1},{},"")["Valor do pagamento"]==="")(),true));
