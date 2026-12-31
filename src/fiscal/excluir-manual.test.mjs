@@ -1,0 +1,17 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {permiteExcluirManual,conferirExclusao} from "./excluir-manual.mjs";
+const f={"id":"manual_teste","nome":"Pessoa fictícia","cpf":"52998224725","data":"31/12/2026","valor":"400,00","pagamento":"Pix","titularId":null,"quantidadeSessoes":2,"observacao":"","nfEmitida":false};
+const fails=fn=>{try{fn();return false}catch{return true}};
+test("manual pendente",()=>assert.equal((()=>permiteExcluirManual(f))(),true));
+test("emitido",()=>assert.equal((()=>!permiteExcluirManual({...f,nfEmitida:true}))(),true));
+test("histórico",()=>assert.equal((()=>!permiteExcluirManual({...f,nfEmitida:undefined}))(),true));
+test("InfinityPay",()=>assert.equal((()=>!permiteExcluirManual({...f,id:"infinitepay_teste"}))(),true));
+test("sem origem comprovada",()=>assert.equal((()=>!permiteExcluirManual({...f,id:"antigo"}))(),true));
+test("vínculo cobrança",()=>assert.equal((()=>!permiteExcluirManual({...f,solicitacaoId:"s"}))(),true));
+test("chave fiscal",()=>assert.equal((()=>!permiteExcluirManual({...f,chaveNfse:"x"}))(),true));
+test("sem mudança",()=>assert.equal((()=>conferirExclusao(f,{...f}))(),true));
+test("valor alterado",()=>assert.equal((()=>fails(()=>conferirExclusao(f,{...f,valor:"500,00"})))(),true));
+test("marcada durante edição",()=>assert.equal((()=>fails(()=>conferirExclusao(f,{...f,nfEmitida:true})))(),true));
+test("outro id",()=>assert.equal((()=>fails(()=>conferirExclusao(f,{...f,id:"manual_outro"})))(),true));
+test("titular alterado",()=>assert.equal((()=>fails(()=>conferirExclusao(f,{...f,titularId:"t"})))(),true));

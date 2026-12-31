@@ -3,7 +3,7 @@ import * as XLSX from "xlsx";
 import logoEspacoCiriani from "./assets/logo-espaco-ciriani.png";
 import { PieChart, Pie, Cell, LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from "firebase/auth";
-import { collection, addDoc, getDocs, deleteDoc, doc, updateDoc, setDoc, query, orderBy, serverTimestamp } from "firebase/firestore";
+import { collection, addDoc, getDocs, deleteDoc, doc, updateDoc, setDoc, query, orderBy, serverTimestamp, runTransaction } from "firebase/firestore";
 import { getToken } from "firebase/messaging";
 import { getMessagingIfSupported } from "./firebase-messaging";
 import { auth, db, firebaseApp } from "./firebase";
@@ -20,6 +20,7 @@ import { AbaOrientacoes } from "./AbaOrientacoes";
 import { AbaFiscal } from "./AbaFiscal";
 import { PagamentoManual } from "./PagamentoManual";
 import { EditarEndereco } from "./EditarEndereco";
+import {permiteExcluirManual,conferirExclusao} from "./fiscal/excluir-manual.mjs";
 // ── HELPERS ──────────────────────────────────────────────────────────────────
 const fCPF = r => { const d = r.replace(/\D/g,"").slice(0,11); return d.replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d{1,2})$/,"$1-$2"); };
 const fTel = r => { const d = r.replace(/\D/g,"").slice(0,11); return d.length<=10?d.replace(/(\d{2})(\d{4})(\d{0,4})/,"($1) $2-$3").replace(/-$/,""):d.replace(/(\d{2})(\d{5})(\d{0,4})/,"($1) $2-$3").replace(/-$/,""); };
@@ -401,7 +402,7 @@ function FormPaciente({onSalvo,onVoltar,titulo,salvando,profissional,dadosInicia
   );
 }
 // ── MODAL FICHA ───────────────────────────────────────────────────────────────
-function ModalFicha({p,titulares,registros,setRegistros,evolucoes,setEvolucoes,showT,pacientes,setPacientes,onClose,abaInicial,onEditarEndereco,onEditarCadastro}){
+function ModalFicha({p,titulares,registros,setRegistros,evolucoes,setEvolucoes,showT,pacientes,setPacientes,onClose,abaInicial,onEditarEndereco,onEditarCadastro,onExcluirManual,excluindoManual}){
   const [abaModal,setAbaModal]=useState(abaInicial||"dados");
   const [filtroAno,setFiltroAno]=useState("todos");
   const [filtroMes,setFiltroMes]=useState("todos");
@@ -680,6 +681,7 @@ function ModalFicha({p,titulares,registros,setRegistros,evolucoes,setEvolucoes,s
                     <span style={{fontWeight:700,marginLeft:"auto"}}>{r.valor!=="—"?`R$ ${r.valor}`:"—"}</span>
                     {r.id?.startsWith("manual_")&&<span style={{fontSize:11,color:"#4a6a5a"}}>Manual</span>}
                     {r.nfEmitida&&<span title="NF emitida" style={{fontSize:14}}>✅</span>}
+                    {permiteExcluirManual(r)&&<button type="button" disabled={!!excluindoManual} onClick={()=>onExcluirManual(r)} style={{border:"1px solid #e8bcbc",borderRadius:6,padding:"5px 8px",background:"#fff",color:"#a33",cursor:"pointer"}}>{excluindoManual===r.id?"Excluindo...":"Excluir pagamento"}</button>}
                     <div style={{width:"100%",fontSize:12,color:"#5a7a6a"}}>Sessões: {textoQtd(r)}{r.observacao&&<div style={{overflowWrap:"anywhere"}}>Observação: {r.observacao}</div>}</div>
                   </div>
                 ))}
@@ -1187,6 +1189,8 @@ function Painel({pacientes,setPacientes,registros,setRegistros,titulares,setTitu
   const [editandoReg,setEditandoReg]=useState(null);
   const [editandoPac,setEditandoPac]=useState(null);
   const [editandoEndereco,setEditandoEndereco]=useState(null);
+  const [excluindoManual,setExcluindoManual]=useState("");
+  const lockExcluirManual=useRef(false);
   const [menuMobileAberto,setMenuMobileAberto]=useState(false);
 const pacientesFiltrados = filtroProf==="todos" ? pacientes : pacientes.filter(p=>p.profissional===filtroProf);
 const nomesFiltrados = new Set(pacientesFiltrados.map(p=>p.nome));
@@ -1371,7 +1375,20 @@ const [sugestoesEvento,setSugestoesEvento]=useState([]);
     nomeRef.current?.focus();showT("Pagamento registrado!");setSalvandoPag(false);
   }
 
+  async function excluirManual(r){
+    if(lockExcluirManual.current||!permiteExcluirManual(r))return false;
+    if(!window.confirm("Excluir o pagamento manual de "+r.nome+", "+r.data+", R$ "+r.valor+"? Confirme SOMENTE se foi lançado por engano, não existe nota emitida, nenhuma transmissão está em andamento e ele não integra lote fiscal reservado. Esta ação remove o registro, não estorna dinheiro nem cancela nota fiscal."))return false;
+    lockExcluirManual.current=true;setExcluindoManual(r.id);
+    try{
+      await runTransaction(db,async tx=>{const ref=doc(db,"pagamentos",r.id);const snap=await tx.get(ref);if(!snap.exists())throw Error("PAGAMENTO_AUSENTE");conferirExclusao(r,{...snap.data(),id:snap.id});tx.delete(ref);});
+      setRegistros(prev=>prev.filter(x=>x.id!==r.id));showT("Pagamento manual excluído.");return true;
+    }catch{showT("Exclusão não confirmada. Atualize a página e confira se o registro mudou ou foi faturado.","erro");return false;}
+    finally{lockExcluirManual.current=false;setExcluindoManual("");}
+  }
+
   async function excluirReg(id,nome){
+    const r=registros.find(x=>x.id===id);
+    if(r?.id?.startsWith("manual_"))return excluirManual(r);
     if(!window.confirm(`Tem certeza que deseja excluir este pagamento de "${nome}"? Essa ação não pode ser desfeita.`))return;
     await deleteItem("reg",id);
     const a=registros.filter(x=>x.id!==id);
@@ -1677,7 +1694,7 @@ const ABAS_SECUNDARIAS=[
   return(
     <div style={ROOT}>
       <Toast t={toast}/>
-{detalhe&&<ModalFicha p={detalhe} titulares={titulares} registros={registros} setRegistros={setRegistros} evolucoes={evolucoes} setEvolucoes={setEvolucoes} showT={showT} pacientes={pacientes} setPacientes={setPacientes} onClose={()=>setDetalhe(null)} abaInicial={abaFichaInicial} onEditarEndereco={setEditandoEndereco} onEditarCadastro={p=>{setDetalhe(null);setEditandoPac(p)}}/>}
+{detalhe&&<ModalFicha p={detalhe} titulares={titulares} registros={registros} setRegistros={setRegistros} evolucoes={evolucoes} setEvolucoes={setEvolucoes} showT={showT} pacientes={pacientes} setPacientes={setPacientes} onClose={()=>setDetalhe(null)} abaInicial={abaFichaInicial} onEditarEndereco={setEditandoEndereco} onEditarCadastro={p=>{setDetalhe(null);setEditandoPac(p)}} onExcluirManual={excluirManual} excluindoManual={excluindoManual}/>}
 {editandoEndereco&&<EditarEndereco key={editandoEndereco.id} paciente={editandoEndereco} onClose={()=>setEditandoEndereco(null)} onSaved={(id,dados)=>{setPacientes(prev=>prev.map(p=>p.id===id?{...p,...dados}:p));setDetalhe(prev=>prev?.id===id?{...prev,...dados}:prev);setEditandoEndereco(null);showT("Endereço atualizado.")}}/>}
 {pacienteParaPagamento&&<SolicitarPagamentoModal paciente={pacienteParaPagamento} onClose={()=>setPacienteParaPagamento(null)}/>}
       {modalCad&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",zIndex:1000,display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"20px 16px",overflowY:"auto"}}>
@@ -2498,7 +2515,7 @@ const ABAS_SECUNDARIAS=[
                 <td style={{padding:"9px 12px",fontSize:12,borderBottom:"1px solid #eef4ec",minWidth:100,maxWidth:220,overflowWrap:"anywhere"}}>{r.observacao||"—"}</td>
                 <td style={{padding:"9px 12px",borderBottom:"1px solid #eef4ec",whiteSpace:"nowrap"}}>
                   <button onClick={()=>setEditandoReg({...r})} style={{background:"none",border:"none",color:"#2a7a4a",cursor:"pointer",fontSize:14,marginRight:8}} title="Editar">✎</button>
-                  <button onClick={()=>excluirReg(r.id,r.nome)} style={{background:"none",border:"none",color:"#c0392b",cursor:"pointer",fontSize:14}} title="Excluir">✕</button>
+                  {(!r.id?.startsWith("manual_")||permiteExcluirManual(r))&&<button disabled={!!excluindoManual} onClick={()=>excluirReg(r.id,r.nome)} style={{background:"none",border:"none",color:"#c0392b",cursor:"pointer",fontSize:14}} title="Excluir">✕</button>}
                 </td>
               </tr>)}</tbody>
             </table>
@@ -2608,7 +2625,7 @@ const ABAS_SECUNDARIAS=[
   />
 )}
 
-{aba==="fiscal"&&<AbaFiscal key={filtroProf} registros={registros} pacientes={pacientes} titulares={titulares} profissional={filtroProf} setRegistros={setRegistros} agenda={agenda} onEditarEndereco={setEditandoEndereco}/>}
+{aba==="fiscal"&&<AbaFiscal key={filtroProf} registros={registros} pacientes={pacientes} titulares={titulares} profissional={filtroProf} setRegistros={setRegistros} agenda={agenda} onEditarEndereco={setEditandoEndereco} onExcluirManual={excluirManual} excluindoManual={excluindoManual}/>}
 
 {aba==="relatorio"&&(
   <AbaRelatorio

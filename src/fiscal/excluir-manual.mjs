@@ -1,0 +1,3 @@
+export function permiteExcluirManual(r){return !!r&&typeof r.id==="string"&&/^manual_[A-Za-z0-9_-]+$/.test(r.id)&&r.nfEmitida===false&&!r.solicitacaoId&&!r.solicitacaoPagamentoId&&!r.infinitypay&&!r.infinityPay&&!r.transaction_nsu&&!r.transactionNsu&&!r.chaveNfse&&!r.numeroNfse&&!r.idDps;}
+
+export function conferirExclusao(original,atual){if(!permiteExcluirManual(original)||!permiteExcluirManual(atual)||original.id!==atual.id)throw Error("EXCLUSAO_BLOQUEADA");for(const k of ["nome","cpf","data","valor","pagamento","titularId","quantidadeSessoes","observacao","pacienteId"])if((original[k]??null)!==(atual[k]??null))throw Error("PAGAMENTO_ALTERADO");return true}
