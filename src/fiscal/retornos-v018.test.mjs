@@ -1,0 +1,15 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {validarManifesto} from "./retornos.mjs";
+const fixture=(tipo=3)=>({formato:tipo===1?"ciriani-retornos-014":tipo===2?"ciriani-retornos-017-parcial":"ciriani-retornos-018",ambiente:1,competencia:"2026-12-31",totalCentavos:tipo===1?688000:tipo===2?341000:110000,notas:Array.from({length:tipo===1?16:tipo===2?4:3},(_,i)=>({id:(tipo===2?"manual_":"ficticio_")+i,numero:(tipo===1?18:tipo===2?34:38)+i,chave:String(i).padStart(50,"0"),idDps:"DPS"+String(i).padStart(42,"0"),ambiente:1,status:"AUTORIZADA",competencia:"2026-12-31",valorCentavos:tipo===1?43000:tipo===2?[85000,85000,85000,86000][i]:[40000,50000,20000][i],fingerprint:"a".repeat(64),sha256Xml:"b".repeat(64)}))});
+const fails=fn=>{try{fn();return false}catch{return true}};
+test("primeiro preservado",()=>assert.equal((()=>validarManifesto(fixture(1)).length===16)(),true));
+test("segundo preservado",()=>assert.equal((()=>validarManifesto(fixture(2)).length===4)(),true));
+test("terceiro aceito",()=>assert.equal((()=>validarManifesto(fixture()).length===3)(),true));
+test("total incorreto",()=>assert.equal((()=>fails(()=>validarManifesto({...fixture(),totalCentavos:100000})))(),true));
+test("duplicidade",()=>assert.equal((()=>{const b=fixture();b.notas[1].numero=38;return fails(()=>validarManifesto(b))})(),true));
+test("valor trocado",()=>assert.equal((()=>{const b=fixture();b.notas[0].valorCentavos=50000;b.notas[1].valorCentavos=40000;return fails(()=>validarManifesto(b))})(),true));
+test("nota anterior",()=>assert.equal((()=>{const b=fixture();b.notas[0].numero=37;return fails(()=>validarManifesto(b))})(),true));
+test("ambiente teste",()=>assert.equal((()=>fails(()=>validarManifesto({...fixture(),ambiente:2})))(),true));
+test("parcial bloqueado",()=>assert.equal((()=>{const b=fixture();b.notas.pop();return fails(()=>validarManifesto(b))})(),true));
+test("hash divergente formato",()=>assert.equal((()=>{const b=fixture();b.notas[0].sha256Xml="x";return fails(()=>validarManifesto(b))})(),true));
