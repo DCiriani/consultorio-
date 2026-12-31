@@ -3,6 +3,7 @@ import {doc,runTransaction} from "firebase/firestore";
 import {db} from "./firebase";
 import {permitePreencher,prepararQuantidade} from "./fiscal/quantidade.mjs";
 import {revisarFila} from "./fiscal/fila.mjs";
+import {pacienteDoPagamento} from "./fiscal/endereco.mjs";
 import {selecionaveis,selecionarVisiveis,montarRevisao} from "./fiscal/revisao.mjs";
 import {RevisaoFiscal} from "./RevisaoFiscal";
 import {ImportarRetornos} from "./ImportarRetornos";
@@ -15,7 +16,7 @@ const card={background:"#fff",border:"1px solid #deeade",borderRadius:12,padding
 const campoData={padding:9,border:"1px solid #c8ddd0",borderRadius:8,background:"#fff",fontFamily:"inherit",width:"100%",boxSizing:"border-box",minHeight:38};
 const meses=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const hojeBR=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).reduce((a,p)=>({...a,[p.type]:p.value}),{});
-export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistros,agenda=[]}){
+export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistros,agenda=[],onEditarEndereco}){
  const [filtro,setFiltro]=useState("pendentes");
  const [busca,setBusca]=useState("");
  const [sel,setSel]=useState([]);
@@ -56,6 +57,12 @@ export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistr
    locks.current.delete(id);
    setSalvando(s=>({...s,[id]:false}));
   }
+ }
+ function editarEndereco(x){
+  const rs=registros.filter(r=>r.id===x.id);
+  const p=rs.length===1?pacienteDoPagamento(rs[0],pacientes):null;
+  if(!p||!onEditarEndereco||x.status==="marcada")return null;
+  return <button type="button" onClick={()=>{setSel([]);setRestauracao(null);onEditarEndereco(p)}} style={{marginTop:5,border:"1px solid #c8ddd0",background:"#e8f4ec",color:"#1a4a2a",borderRadius:6,padding:"5px 8px",cursor:"pointer"}}>Editar endereço</button>;
  }
  function campoQuantidade(x){
   const matches=registros.filter(r=>r.id===x.id);
@@ -120,7 +127,7 @@ export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistr
  <div style={{fontSize:13,marginBottom:10,color:"#4a6a5a"}}><strong>{vis.length}</strong> pagamento(s) exibido(s) · Total com valores válidos: <strong>{money(vis.reduce((a,x)=>a+(x.valor??0),0))}</strong> · Mais recentes primeiro</div>
  <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",marginBottom:10}}><label style={{fontSize:13}}><input type="checkbox" checked={todas} disabled={!aptas.length} onChange={e=>setSel(e.target.checked?selecionarVisiveis(vis):[])}/> Selecionar todos os pagamentos aptos deste filtro ({aptas.length})</label><button type="button" onClick={()=>setSel([])} disabled={!sel.length} style={{border:"1px solid #c8ddd0",background:"#fff",borderRadius:7,padding:"6px 9px",cursor:"pointer"}}>Limpar seleção</button></div>
  <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}><thead><tr>{["Revisar","Paciente / tomador","Pagamento","Sessões pagas","Situação"].map(h=><th key={h} style={{textAlign:"left",padding:9,borderBottom:"1px solid #deeade"}}>{h}</th>)}</tr></thead><tbody>
- {vis.map((x,i)=><tr key={x.id+":"+i}><td style={{padding:9}}><input type="checkbox" aria-label={"Selecionar "+x.nome} checked={aptasIds.has(x.id)&&sel.includes(x.id)} disabled={!aptasIds.has(x.id)} onChange={()=>escolher(x.id)}/></td><td style={{padding:9}}><strong>{x.nome}</strong><div style={{fontSize:12}}>Tomador: {x.tomador||"Não confirmado"}</div></td><td style={{padding:9,whiteSpace:"nowrap"}}>{x.data}<br/>{money(x.valor)}</td><td style={{padding:9}}>{campoQuantidade(x)}</td><td style={{padding:9}}><strong>{labels[x.status]}</strong>{x.problemas.map((p,j)=><div key={j} style={{fontSize:12}}>{p}</div>)}</td></tr>)}
+ {vis.map((x,i)=><tr key={x.id+":"+i}><td style={{padding:9}}><input type="checkbox" aria-label={"Selecionar "+x.nome} checked={aptasIds.has(x.id)&&sel.includes(x.id)} disabled={!aptasIds.has(x.id)} onChange={()=>escolher(x.id)}/></td><td style={{padding:9}}><strong>{x.nome}</strong><div style={{fontSize:12}}>Tomador: {x.tomador||"Não confirmado"}</div>{editarEndereco(x)}</td><td style={{padding:9,whiteSpace:"nowrap"}}>{x.data}<br/>{money(x.valor)}</td><td style={{padding:9}}>{campoQuantidade(x)}</td><td style={{padding:9}}><strong>{labels[x.status]}</strong>{x.problemas.map((p,j)=><div key={j} style={{fontSize:12}}>{p}</div>)}</td></tr>)}
  </tbody></table></div>{!vis.length&&!erroData&&<p>Nenhum pagamento neste filtro.</p>}
  <div style={{marginTop:16,paddingTop:12,borderTop:"1px solid #deeade",display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:10}}><span>Selecionados para revisão: {escolhidas.length} · <strong>{money(tot)}</strong></span><button type="button" disabled={!escolhidas.length} onClick={abrirRevisao} style={{padding:"10px 14px",border:0,borderRadius:8,background:escolhidas.length?"#2a7a4a":"#dce6df",color:escolhidas.length?"#fff":"#4a6a5a"}}>Revisar notas selecionadas</button></div>
  {erroRevisao&&<p role="status" style={{color:"#a33"}}>{erroRevisao}</p>}
