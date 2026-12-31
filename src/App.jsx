@@ -402,7 +402,7 @@ function FormPaciente({onSalvo,onVoltar,titulo,salvando,profissional,dadosInicia
   );
 }
 // ── MODAL FICHA ───────────────────────────────────────────────────────────────
-function ModalFicha({p,titulares,registros,setRegistros,evolucoes,setEvolucoes,showT,pacientes,setPacientes,onClose,abaInicial,onEditarEndereco,onEditarCadastro,onExcluirManual,excluindoManual}){
+function ModalFicha({p,titulares,registros,setRegistros,evolucoes,setEvolucoes,showT,pacientes,setPacientes,onClose,abaInicial,onEditarEndereco,onEditarCadastro,onEditarTitular,onExcluirManual,excluindoManual}){
   const [abaModal,setAbaModal]=useState(abaInicial||"dados");
   const [filtroAno,setFiltroAno]=useState("todos");
   const [filtroMes,setFiltroMes]=useState("todos");
@@ -653,7 +653,7 @@ function ModalFicha({p,titulares,registros,setRegistros,evolucoes,setEvolucoes,s
           <div style={{display:"flex",gap:8,flexWrap:"wrap",margin:"10px 0"}}><button onClick={()=>onEditarEndereco(pacienteAtual)} style={{padding:"8px 12px",border:"1px solid #c8ddd0",borderRadius:7,background:"#e8f4ec",color:"#1a4a2a",cursor:"pointer"}}>Editar endereço</button><button onClick={()=>onEditarCadastro(pacienteAtual)} style={{padding:"8px 12px",border:"1px solid #c8ddd0",borderRadius:7,background:"#fff",cursor:"pointer"}}>Editar cadastro completo</button></div>
           {tits.length>0&&<>
             <div style={{fontSize:11,fontWeight:700,color:"#2a5a3a",fontFamily:"sans-serif",textTransform:"uppercase",margin:"14px 0 8px"}}>Titulares do pagamento</div>
-            {tits.map(t=><div key={t.id}><Row l="Nome" v={t.nome}/><Row l="CPF" v={t.cpf}/>{t.parentesco&&<Row l="Parentesco" v={t.parentesco}/>}</div>)}
+            {tits.map(t=><div key={t.id}><Row l="Nome" v={t.nome}/><Row l="CPF" v={t.cpf}/>{t.parentesco&&<Row l="Parentesco" v={t.parentesco}/>}<Row l="CEP do titular" v={t.cep}/><button onClick={()=>onEditarTitular({titular:t,paciente:pacienteAtual})} style={{margin:"6px 0",padding:"8px 12px",border:"1px solid #c8ddd0",borderRadius:7,background:"#e8f4ec",cursor:"pointer"}}>Editar endereço do titular</button></div>)}
           </>}
         </>}
 
@@ -1189,6 +1189,7 @@ function Painel({pacientes,setPacientes,registros,setRegistros,titulares,setTitu
   const [editandoReg,setEditandoReg]=useState(null);
   const [editandoPac,setEditandoPac]=useState(null);
   const [editandoEndereco,setEditandoEndereco]=useState(null);
+  const [editandoTitular,setEditandoTitular]=useState(null);
   const [excluindoManual,setExcluindoManual]=useState("");
   const lockExcluirManual=useRef(false);
   const [menuMobileAberto,setMenuMobileAberto]=useState(false);
@@ -1694,8 +1695,9 @@ const ABAS_SECUNDARIAS=[
   return(
     <div style={ROOT}>
       <Toast t={toast}/>
-{detalhe&&<ModalFicha p={detalhe} titulares={titulares} registros={registros} setRegistros={setRegistros} evolucoes={evolucoes} setEvolucoes={setEvolucoes} showT={showT} pacientes={pacientes} setPacientes={setPacientes} onClose={()=>setDetalhe(null)} abaInicial={abaFichaInicial} onEditarEndereco={setEditandoEndereco} onEditarCadastro={p=>{setDetalhe(null);setEditandoPac(p)}} onExcluirManual={excluirManual} excluindoManual={excluindoManual}/>}
+{detalhe&&<ModalFicha p={detalhe} titulares={titulares} registros={registros} setRegistros={setRegistros} evolucoes={evolucoes} setEvolucoes={setEvolucoes} showT={showT} pacientes={pacientes} setPacientes={setPacientes} onClose={()=>setDetalhe(null)} abaInicial={abaFichaInicial} onEditarEndereco={setEditandoEndereco} onEditarCadastro={p=>{setDetalhe(null);setEditandoPac(p)}} onEditarTitular={setEditandoTitular} onExcluirManual={excluirManual} excluindoManual={excluindoManual}/>}
 {editandoEndereco&&<EditarEndereco key={editandoEndereco.id} paciente={editandoEndereco} onClose={()=>setEditandoEndereco(null)} onSaved={(id,dados)=>{setPacientes(prev=>prev.map(p=>p.id===id?{...p,...dados}:p));setDetalhe(prev=>prev?.id===id?{...prev,...dados}:prev);setEditandoEndereco(null);showT("Endereço atualizado.")}}/>}
+{editandoTitular&&<EditarEndereco key={"titular_"+editandoTitular.titular.id} paciente={editandoTitular.titular} pacienteVinculado={editandoTitular.paciente} onClose={()=>setEditandoTitular(null)} onSaved={(id,dados)=>{setTitulares(prev=>prev.map(t=>t.id===id?{...t,...dados}:t));setEditandoTitular(null);showT("Endereço do titular atualizado.")}}/>}
 {pacienteParaPagamento&&<SolicitarPagamentoModal paciente={pacienteParaPagamento} onClose={()=>setPacienteParaPagamento(null)}/>}
       {modalCad&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",zIndex:1000,display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"20px 16px",overflowY:"auto"}}>
         <div style={{width:"100%",maxWidth:540}}><FormPaciente onSalvo={salvarNovoPac} onVoltar={()=>setModalCad(false)} titulo="Novo paciente" salvando={salvandoPac}/></div>
@@ -2625,7 +2627,7 @@ const ABAS_SECUNDARIAS=[
   />
 )}
 
-{aba==="fiscal"&&<AbaFiscal key={filtroProf} registros={registros} pacientes={pacientes} titulares={titulares} profissional={filtroProf} setRegistros={setRegistros} agenda={agenda} onEditarEndereco={setEditandoEndereco} onExcluirManual={excluirManual} excluindoManual={excluindoManual}/>}
+{aba==="fiscal"&&<AbaFiscal key={filtroProf} registros={registros} pacientes={pacientes} titulares={titulares} profissional={filtroProf} setRegistros={setRegistros} agenda={agenda} onEditarEndereco={setEditandoEndereco} onEditarTitular={setEditandoTitular} onExcluirManual={excluirManual} excluindoManual={excluindoManual}/>}
 
 {aba==="relatorio"&&(
   <AbaRelatorio

@@ -1,0 +1,12 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {titularDoPagamento,pacienteDoPagamento} from "./endereco.mjs";
+const p={"id":"p","nome":"Paciente fictício","cpf":"52998224725"},t={"id":"t","pacienteId":"p","nome":"Titular fictício","cpf":"11111111111"},r={"nome":"Paciente fictício","cpf":"52998224725","titularId":"t"};
+const fn=(r0=r,ps=[p],ts=[t])=>titularDoPagamento(r0,ps,ts,pacienteDoPagamento);
+test("titular correto",()=>assert.equal((()=>fn()?.titular===t)(),true));
+test("paciente correto",()=>assert.equal((()=>fn()?.paciente===p)(),true));
+test("vínculo ausente",()=>assert.equal((()=>fn(r,[p],[{...t,pacienteId:"outro"}])===null)(),true));
+test("titular ausente",()=>assert.equal((()=>fn(r,[p],[])===null)(),true));
+test("paciente divergente",()=>assert.equal((()=>fn({...r,cpf:"00000000000"})===null)(),true));
+test("duplicidade",()=>assert.equal((()=>fn(r,[p],[t,t])===null)(),true));
+test("próprio paciente",()=>assert.equal((()=>fn({...r,titularId:null})===null)(),true));

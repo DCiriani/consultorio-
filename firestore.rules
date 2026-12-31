@@ -40,6 +40,7 @@ service cloud.firestore {
     }
     match /titulares/{id} {
       allow get, list, create, delete: if administrador();
+      allow update: if administrador() && alteraSomente(['cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'estado']);
     }
     match /pagamentos/{id} {
       allow get, list, delete: if administrador();

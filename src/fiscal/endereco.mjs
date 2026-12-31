@@ -20,3 +20,11 @@ export function pacienteDoPagamento(r,pacientes){
 export function compararEndereco(a,b){
  return ["cep","logradouro","numero","complemento","bairro","cidade","estado"].every(k=>String(a[k]??"")===String(b[k]??""))&&String(a.cpf??"")===String(b.cpf??"")&&String(a.nome??"")===String(b.nome??"");
 }
+
+export function titularDoPagamento(r,pacientes,titulares,pacienteDoPagamento){
+ if(!r||typeof r.titularId!=="string"||!r.titularId)return null;
+ const p=pacienteDoPagamento({...r,titularId:null},pacientes);
+ if(!p)return null;
+ const ts=titulares.filter(t=>t.id===r.titularId&&t.pacienteId===p.id);
+ return ts.length===1?{titular:ts[0],paciente:p}:null;
+}
