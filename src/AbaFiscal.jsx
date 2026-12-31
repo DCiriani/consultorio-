@@ -5,6 +5,7 @@ import {permitePreencher,prepararQuantidade} from "./fiscal/quantidade.mjs";
 import {revisarFila} from "./fiscal/fila.mjs";
 import {selecionaveis,selecionarVisiveis,montarRevisao} from "./fiscal/revisao.mjs";
 import {RevisaoFiscal} from "./RevisaoFiscal";
+import {ImportarRetornos} from "./ImportarRetornos";
 import {idsBackup,restaurarBackup} from "./fiscal/backup.mjs";
 import {candidatasAgenda,sugestaoAvulsa} from "./fiscal/sugestoes.mjs";
 import {anosDisponiveis,erroPeriodo,filtrarPeriodo} from "./fiscal/periodo.mjs";
@@ -95,6 +96,7 @@ export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistr
  if(revisao){const h=hojeBR(),hoje=h.year+"-"+h.month+"-"+h.day;const itens=revisao.map(x=>{const candidatas=candidatasAgenda(x,agenda,pacientes,hoje);return {...x,candidatas,sugestao:sugestaoAvulsa(x,candidatas,registros,pacientes)}});return <RevisaoFiscal itens={itens} hoje={hoje} restauracao={restauracao} onVoltar={()=>{setRevisao(null);setRestauracao(null)}}/>;}
  return <section style={{fontFamily:"sans-serif",color:"#1a3a2a",display:"grid",gap:14}}>
  <header><h2 style={{margin:"0 0 6px"}}>Ciriani Fiscal</h2><div style={{fontSize:13}}>Revisão de pagamentos. Emissão bloqueada nesta versão.</div></header>
+ <ImportarRetornos registros={registros} pacientes={pacientes} titulares={titulares} setRegistros={setRegistros}/>
  <div style={card}><strong>Restaurar revisões salvas</strong><p style={{fontSize:13,margin:"6px 0"}}>Selecione Todos os profissionais e escolha o backup JSON. A leitura é local; o arquivo não é enviado. A restauração só acontece se todos os registros e os dados conferirem.</p><input type="file" aria-label="Restaurar revisões salvas" accept=".json,application/json" disabled={importando} onChange={importar}/>{importando&&<div role="status">Conferindo backup...</div>}{erroRevisao&&<p role="status" style={{color:"#a33"}}>{erroRevisao}</p>}</div>
  <div style={card}>
  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10,marginBottom:12}}>
