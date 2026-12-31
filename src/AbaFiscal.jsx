@@ -3,13 +3,21 @@ import {doc,runTransaction} from "firebase/firestore";
 import {db} from "./firebase";
 import {permitePreencher,prepararQuantidade} from "./fiscal/quantidade.mjs";
 import {revisarFila} from "./fiscal/fila.mjs";
+import {anosDisponiveis,erroPeriodo,filtrarPeriodo} from "./fiscal/periodo.mjs";
 const money=n=>n===null?"Não informado":(n/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const labels={dados:"Dados básicos conferidos",revisar:"Dados pendentes",historico:"Conferir histórico",marcada:"Marcada como emitida"};
 const card={background:"#fff",border:"1px solid #deeade",borderRadius:12,padding:16};
+const campoData={padding:9,border:"1px solid #c8ddd0",borderRadius:8,background:"#fff",fontFamily:"inherit",width:"100%",boxSizing:"border-box",minHeight:38};
+const meses=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const hojeBR=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).reduce((a,p)=>({...a,[p.type]:p.value}),{});
 export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistros}){
  const [filtro,setFiltro]=useState("pendentes");
  const [busca,setBusca]=useState("");
  const [sel,setSel]=useState([]);
+ const [periodo,setPeriodo]=useState(()=>{const h=hojeBR();return {modo:"todos",ano:h.year,mes:h.month,inicio:"",fim:""}});
+ function mudarPeriodo(p){setPeriodo(s=>({...s,...p}));setSel([])}
+ function limparPeriodo(){const h=hojeBR();setPeriodo({modo:"todos",ano:h.year,mes:h.month,inicio:"",fim:""});setSel([])}
+ function mesAtual(){const h=hojeBR();mudarPeriodo({modo:"mensal",ano:h.year,mes:h.month})}
  const [rascunhos,setRascunhos]=useState({});
  const [salvando,setSalvando]=useState({});
  const [avisos,setAvisos]=useState({});
@@ -50,24 +58,39 @@ export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistr
  }
 
  const fila=revisarFila(registros,pacientes,titulares,profissional);
+ const anos=[...new Set([...anosDisponiveis(fila),hojeBR().year,periodo.ano])].filter(Boolean).sort((a,b)=>b.localeCompare(a));
+ const erroData=erroPeriodo(periodo);
+ const filaPeriodo=filtrarPeriodo(fila,periodo);
  const q=busca.trim().toLowerCase();
- const vis=fila.filter(x=>(filtro==="todos"||filtro==="pendentes"&&x.status!=="marcada"||x.status===filtro)&&(!q||x.nome.toLowerCase().includes(q)));
+ const vis=filaPeriodo.filter(x=>(filtro==="todos"||filtro==="pendentes"&&x.status!=="marcada"||x.status===filtro)&&(!q||x.nome.toLowerCase().includes(q)));
  const escolhidas=vis.filter(x=>x.status==="dados"&&sel.includes(x.id));
  const tot=escolhidas.reduce((a,x)=>a+x.valor,0);
  const escolher=x=>setSel(s=>s.includes(x)?s.filter(y=>y!==x):[...s,x]);
  return <section style={{fontFamily:"sans-serif",color:"#1a3a2a",display:"grid",gap:14}}>
  <header><h2 style={{margin:"0 0 6px"}}>Ciriani Fiscal</h2><div style={{fontSize:13}}>Revisão de pagamentos. Emissão bloqueada nesta versão.</div></header>
+ <div style={card}>
+ <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10,marginBottom:12}}>
+ <strong>Data do pagamento</strong><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" onClick={mesAtual} style={{background:"#e5f2e9",border:"1px solid #c8ddd0",borderRadius:7,padding:"7px 10px",cursor:"pointer",color:"#1a3a2a"}}>Este mês</button><button type="button" onClick={limparPeriodo} style={{background:"#fff",border:"1px solid #c8ddd0",borderRadius:7,padding:"7px 10px",cursor:"pointer",color:"#1a3a2a"}}>Limpar período</button></div></div>
+ <div style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"end"}}>
+ <label style={{flex:"1 1 170px",fontSize:12}}>Período<select style={campoData} value={periodo.modo} onChange={e=>mudarPeriodo({modo:e.target.value})}><option value="todos">Todas as datas</option><option value="mensal">Mês e ano</option><option value="intervalo">Intervalo personalizado</option></select></label>
+ {periodo.modo==="mensal"&&<><label style={{flex:"1 1 135px",fontSize:12}}>Mês<select style={campoData} value={periodo.mes} onChange={e=>mudarPeriodo({mes:e.target.value})}><option value="todos">Todos os meses</option>{meses.map((m,i)=><option key={m} value={String(i+1).padStart(2,"0")}>{m}</option>)}</select></label><label style={{flex:"1 1 115px",fontSize:12}}>Ano<select style={campoData} value={periodo.ano} onChange={e=>mudarPeriodo({ano:e.target.value})}>{anos.map(a=><option key={a} value={a}>{a}</option>)}</select></label></>}
+ {periodo.modo==="intervalo"&&<><label style={{flex:"1 1 150px",fontSize:12}}>Data inicial<input type="date" style={campoData} value={periodo.inicio} onChange={e=>mudarPeriodo({inicio:e.target.value})}/></label><label style={{flex:"1 1 150px",fontSize:12}}>Data final<input type="date" style={campoData} value={periodo.fim} onChange={e=>mudarPeriodo({fim:e.target.value})}/></label></>}
+ </div>
+ {erroData&&<p role="status" style={{color:"#a33",fontSize:13,marginBottom:0}}>{erroData}</p>}
+ <div style={{fontSize:12,marginTop:10,color:"#4a6a5a"}}>Os totais abaixo consideram o período e o profissional selecionado. A data do pagamento não define a competência fiscal.</div>
+ </div>
  <div style={{display:"flex",flexWrap:"wrap",gap:10}}>
- {Object.entries(labels).map(([k,l])=><div key={k} style={{...card,flex:"1 1 140px"}}><div style={{fontSize:12}}>{l}</div><strong style={{fontSize:24}}>{fila.filter(x=>x.status===k).length}</strong></div>)}
+ {Object.entries(labels).map(([k,l])=><div key={k} style={{...card,flex:"1 1 140px"}}><div style={{fontSize:12}}>{l}</div><strong style={{fontSize:24}}>{filaPeriodo.filter(x=>x.status===k).length}</strong></div>)}
  </div>
  <div style={card}><strong>Antes de emitir</strong><p style={{fontSize:13,marginBottom:0}}>Informe as sessões pagas quando estiverem em branco e clique em Salvar para atualizar o pagamento real. A quantidade paga não comprova sessões realizadas. Competência, modalidade, regras contábeis e histórico fiscal precisam ser conferidos. A marcação manual não comprova autorização da SEFIN.</p></div>
  <div style={card}><div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}}>
  <input aria-label="Buscar paciente" placeholder="Buscar paciente" value={busca} onChange={e=>{setBusca(e.target.value);setSel([])}} style={{padding:9,border:"1px solid #c8ddd0",borderRadius:8,flex:"1 1 160px"}}/>
  <select aria-label="Filtrar situação" value={filtro} onChange={e=>{setFiltro(e.target.value);setSel([])}} style={{padding:9,border:"1px solid #c8ddd0",borderRadius:8}}><option value="pendentes">Pendentes e histórico</option><option value="todos">Todos</option>{Object.entries(labels).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
  </div>
+ <div style={{fontSize:13,marginBottom:10,color:"#4a6a5a"}}><strong>{vis.length}</strong> pagamento(s) exibido(s) · Total com valores válidos: <strong>{money(vis.reduce((a,x)=>a+(x.valor??0),0))}</strong> · Mais recentes primeiro</div>
  <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}><thead><tr>{["Revisar","Paciente / tomador","Pagamento","Sessões pagas","Situação"].map(h=><th key={h} style={{textAlign:"left",padding:9,borderBottom:"1px solid #deeade"}}>{h}</th>)}</tr></thead><tbody>
  {vis.map((x,i)=><tr key={x.id+":"+i}><td style={{padding:9}}><input type="checkbox" aria-label={"Selecionar "+x.nome} checked={x.status==="dados"&&sel.includes(x.id)} disabled={x.status!=="dados"} onChange={()=>escolher(x.id)}/></td><td style={{padding:9}}><strong>{x.nome}</strong><div style={{fontSize:12}}>Tomador: {x.tomador||"Não confirmado"}</div></td><td style={{padding:9,whiteSpace:"nowrap"}}>{x.data}<br/>{money(x.valor)}</td><td style={{padding:9}}>{campoQuantidade(x)}</td><td style={{padding:9}}><strong>{labels[x.status]}</strong>{x.problemas.map((p,j)=><div key={j} style={{fontSize:12}}>{p}</div>)}</td></tr>)}
- </tbody></table></div>{!vis.length&&<p>Nenhum pagamento neste filtro.</p>}
+ </tbody></table></div>{!vis.length&&!erroData&&<p>Nenhum pagamento neste filtro.</p>}
  <div style={{marginTop:16,paddingTop:12,borderTop:"1px solid #deeade",display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:10}}><span>Selecionados para revisão: {escolhidas.length} · <strong>{money(tot)}</strong></span><button disabled style={{padding:"10px 14px",border:0,borderRadius:8,background:"#dce6df",color:"#4a6a5a"}}>Emitir notas (bloqueado)</button></div>
  </div></section>
 }
