@@ -20,10 +20,9 @@ export function PaginaPagamentoConfirmado() {
     <div style={estilos.fundo}>
       <div style={estilos.caixa}>
         <img src={logoEspacoCiriani} alt="Espaço Ciriani" style={estilos.logo} />
-        <div style={estilos.icone}>✅</div>
-        <h1 style={estilos.titulo}>Pagamento confirmado!</h1>
+        <h1 style={estilos.titulo}>Retorno do checkout</h1>
         <p style={estilos.texto}>
-          Obrigado. Seu pagamento foi recebido com sucesso.
+          Obrigado. O consultório registra o pagamento após a confirmação da InfinitePay.
         </p>
       </div>
     </div>

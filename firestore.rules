@@ -1,0 +1,112 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function administrador() {
+      // Preencher somente na cópia privada de publicação. Vazio nega todo acesso administrativo.
+      return request.auth != null && request.auth.uid in [];
+    }
+
+    function alteraSomente(campos) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
+    }
+
+    function diarioCompartilhado() {
+      return resource.data.visibilidade in ['visivel', 'orientacao'];
+    }
+
+    function orientacaoPaga(id) {
+      let diario = get(/databases/$(database)/documents/diarios/$(id)).data;
+      return diario.visibilidade == 'orientacao' && diario.statusPagamento == 'pago';
+    }
+
+    function camposFinanceirosValidos() {
+      let sessoes = request.resource.data.get('quantidadeSessoes', null);
+      let observacao = request.resource.data.get('observacao', '');
+      return (sessoes == null || (sessoes is int && sessoes >= 1 && sessoes <= 8)) &&
+        observacao is string && observacao.size() <= 300;
+    }
+
+    match /pacientes/{id} {
+      allow get, list, create, update, delete: if administrador();
+      match /avaliacoes/{avaliacaoId} {
+        allow get, list: if administrador();
+      }
+    }
+    match /agenda/{id} {
+      allow get, list, create, update, delete: if administrador();
+    }
+    match /evolucoes/{id} {
+      allow get, list, create, update, delete: if administrador();
+    }
+    match /titulares/{id} {
+      allow get, list, create, delete: if administrador();
+    }
+    match /pagamentos/{id} {
+      allow get, list, delete: if administrador();
+      allow create: if administrador() &&
+        request.resource.data.keys().hasOnly(['data', 'nome', 'cpf', 'pagamento', 'valor',
+          'titularId', 'nfEmitida', 'quantidadeSessoes', 'observacao', 'criadoEm']) &&
+        camposFinanceirosValidos();
+      allow update: if administrador() &&
+        alteraSomente(['data', 'pagamento', 'valor', 'nfEmitida', 'quantidadeSessoes', 'observacao']) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['quantidadeSessoes', 'observacao']) ||
+         camposFinanceirosValidos());
+    }
+    match /solicitacoesPagamento/{id} {
+      allow read, write: if false;
+    }
+    match /avaliacaoTokens/{id} {
+      allow create: if administrador() &&
+        request.resource.data.keys().hasOnly(['pacienteId', 'pacienteNome', 'instrumentos',
+          'status', 'criadoEm', 'expiraEm']) && request.resource.data.status == 'pendente';
+    }
+    match /alertasRisco/{id} {
+      allow get, list: if administrador();
+      allow update: if administrador() && alteraSomente(['lido']) && request.resource.data.lido is bool;
+    }
+    match /notificacoes/{id} {
+      allow get, list: if administrador();
+      allow update: if administrador() && alteraSomente(['lida']) && request.resource.data.lida is bool;
+    }
+    match /tokens/{id} {
+      allow create, update: if administrador() &&
+        request.resource.data.keys().hasOnly(['criadoEm']) && request.resource.data.criadoEm is int;
+    }
+    match /contratos/{id} {
+      allow get, list: if administrador();
+    }
+    match /configuracoes/{id} {
+      allow get, create, update: if administrador() && id in ['assinaturas', 'modeloContrato'];
+    }
+    match /documentos/{id} {
+      allow get, list, create, delete: if administrador();
+    }
+    match /diarioTokens/{id} {
+      // Compatibilidade com o painel publicado, que consulta o link e reseta o PIN diretamente.
+      allow get, list: if administrador();
+      allow create: if administrador() &&
+        request.resource.data.keys().hasOnly(['pacienteId', 'pacienteNome', 'criadoEm']);
+      allow update: if administrador() &&
+        alteraSomente(['pinHash', 'pinSalt', 'tentativasFalhasPin', 'bloqueadoPinAte']) &&
+        request.resource.data.pinHash == null && request.resource.data.pinSalt == null &&
+        request.resource.data.tentativasFalhasPin == 0 && request.resource.data.bloqueadoPinAte == null;
+    }
+    match /diarios/{id} {
+      allow get, list: if administrador() && diarioCompartilhado();
+      allow update: if administrador() && diarioCompartilhado() &&
+        alteraSomente(['conversadoNaSessao', 'chamadaRealizada']) &&
+        request.resource.data.get('conversadoNaSessao', false) is bool &&
+        request.resource.data.get('chamadaRealizada', false) is bool;
+
+      match /mensagens/{idMensagem} {
+        allow get, list: if administrador() && orientacaoPaga(id);
+        allow create: if administrador() && orientacaoPaga(id) &&
+          request.resource.data.autor == 'psicologo' &&
+          request.resource.data.keys().hasOnly(['autor', 'tipo', 'criadoEm', 'conteudo', 'audioPath', 'audioMimeType']) &&
+          (request.resource.data.tipo == 'texto' && request.resource.data.conteudo is string ||
+           request.resource.data.tipo == 'audio' && request.resource.data.audioPath is string &&
+           request.resource.data.audioMimeType is string);
+      }
+    }
+  }
+}
