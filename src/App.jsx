@@ -17,6 +17,7 @@ import { AbaDiario } from "./AbaDiario";
 import { AbaDocumentos } from "./AbaDocumentos";
 import { SolicitarPagamentoModal } from "./SolicitarPagamentoModal";
 import { AbaOrientacoes } from "./AbaOrientacoes";
+import { AbaFiscal } from "./AbaFiscal";
 // ── HELPERS ──────────────────────────────────────────────────────────────────
 const fCPF = r => { const d = r.replace(/\D/g,"").slice(0,11); return d.replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d{1,2})$/,"$1-$2"); };
 const fTel = r => { const d = r.replace(/\D/g,"").slice(0,11); return d.length<=10?d.replace(/(\d{2})(\d{4})(\d{0,4})/,"($1) $2-$3").replace(/-$/,""):d.replace(/(\d{2})(\d{5})(\d{0,4})/,"($1) $2-$3").replace(/-$/,""); };
@@ -1650,6 +1651,7 @@ const ABAS=[
 {k:"inativados",l:`Inativados (${pacientesInativos.length})`,icon:"pacientes"},
 {k:"titulares",l:`Titulares (${titulares.length})`,icon:"titulares"},
 {k:"relatorio",l:"Relatório",icon:"relatorio"},
+{k:"fiscal",l:"Fiscal",icon:"relatorio"},
 {k:"orientacoes",l:"Orientação",icon:"orientacoes"},
 ];
 const ABAS_PRINCIPAIS=[
@@ -1660,6 +1662,7 @@ const ABAS_PRINCIPAIS=[
 {k:"relatorio",l:"Relatório",icon:"relatorio"},
 ];
 const ABAS_SECUNDARIAS=[
+{k:"fiscal",l:"Fiscal",icon:"relatorio"},
 {k:"notificacoes",l:"Notificações",icon:"notificacoes"},
 {k:"inativados",l:`Inativados (${pacientesInativos.length})`,icon:"pacientes"},
 {k:"titulares",l:`Titulares (${titulares.length})`,icon:"titulares"},
@@ -2596,6 +2599,8 @@ const ABAS_SECUNDARIAS=[
     showT={showT}
   />
 )}
+
+{aba==="fiscal"&&<AbaFiscal key={filtroProf} registros={registros} pacientes={pacientes} titulares={titulares} profissional={filtroProf}/>}
 
 {aba==="relatorio"&&(
   <AbaRelatorio
