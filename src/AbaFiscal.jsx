@@ -5,6 +5,7 @@ import {permitePreencher,prepararQuantidade} from "./fiscal/quantidade.mjs";
 import {revisarFila} from "./fiscal/fila.mjs";
 import {selecionaveis,selecionarVisiveis,montarRevisao} from "./fiscal/revisao.mjs";
 import {RevisaoFiscal} from "./RevisaoFiscal";
+import {candidatasAgenda,sugestaoAvulsa} from "./fiscal/sugestoes.mjs";
 import {anosDisponiveis,erroPeriodo,filtrarPeriodo} from "./fiscal/periodo.mjs";
 const money=n=>n===null?"Não informado":(n/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const labels={dados:"Dados básicos conferidos",revisar:"Dados pendentes",historico:"Conferir histórico",marcada:"Marcada como emitida"};
@@ -12,7 +13,7 @@ const card={background:"#fff",border:"1px solid #deeade",borderRadius:12,padding
 const campoData={padding:9,border:"1px solid #c8ddd0",borderRadius:8,background:"#fff",fontFamily:"inherit",width:"100%",boxSizing:"border-box",minHeight:38};
 const meses=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const hojeBR=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).reduce((a,p)=>({...a,[p.type]:p.value}),{});
-export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistros}){
+export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistros,agenda=[]}){
  const [filtro,setFiltro]=useState("pendentes");
  const [busca,setBusca]=useState("");
  const [sel,setSel]=useState([]);
@@ -74,7 +75,7 @@ export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistr
  const tot=escolhidas.reduce((a,x)=>a+x.valor,0);
  const escolher=x=>setSel(s=>s.includes(x)?s.filter(y=>y!==x):[...s,x]);
  function abrirRevisao(){try{setRevisao(montarRevisao(vis,escolhidas.map(x=>x.id),registros,pacientes,titulares));setErroRevisao("")}catch{setErroRevisao("A seleção mudou ou há dados incompletos. Confira novamente.")}}
- if(revisao){const h=hojeBR();return <RevisaoFiscal itens={revisao} hoje={h.year+"-"+h.month+"-"+h.day} onVoltar={()=>setRevisao(null)}/>;}
+ if(revisao){const h=hojeBR(),hoje=h.year+"-"+h.month+"-"+h.day;const itens=revisao.map(x=>{const candidatas=candidatasAgenda(x,agenda,pacientes,hoje);return {...x,candidatas,sugestao:sugestaoAvulsa(x,candidatas,registros,pacientes)}});return <RevisaoFiscal itens={itens} hoje={hoje} onVoltar={()=>setRevisao(null)}/>;}
  return <section style={{fontFamily:"sans-serif",color:"#1a3a2a",display:"grid",gap:14}}>
  <header><h2 style={{margin:"0 0 6px"}}>Ciriani Fiscal</h2><div style={{fontSize:13}}>Revisão de pagamentos. Emissão bloqueada nesta versão.</div></header>
  <div style={card}>

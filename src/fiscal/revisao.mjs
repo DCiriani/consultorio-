@@ -21,7 +21,7 @@ export function montarRevisao(fila,ids,registros,pacientes,titulares){
   const t=ts[0];const campos=["nome","cpf","cep","logradouro","numero","complemento","bairro","cidade","estado"];
   const tomador=Object.fromEntries(campos.map(k=>[k,typeof t[k]==="string"?t[k].trim():""]));
   if(!campos.filter(k=>k!=="complemento").every(k=>tomador[k]))throw Error("TOMADOR_INCOMPLETO");
-  return {id:x.id,nome:x.nome,data:x.data,valor:x.valor,qtd:x.qtd,profissional:x.profissional,tomador};
+  return {id:x.id,nome:x.nome,data:x.data,valor:x.valor,qtd:x.qtd,profissional:x.profissional,pacienteId:p.id,tomador};
  });
 }
 
