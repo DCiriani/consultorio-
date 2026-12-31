@@ -1,0 +1,12 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {validarManifesto} from "./retornos.mjs";
+const fixture=(old=false)=>({formato:old?"ciriani-retornos-014":"ciriani-retornos-017-parcial",ambiente:1,competencia:"2026-12-31",totalCentavos:old?688000:280000,notas:Array.from({length:old?16:4},(_,i)=>({id:"manual_"+i,numero:(old?18:34)+i,chave:String(i).padStart(50,"0"),idDps:"DPS"+String(i).padStart(42,"0"),ambiente:1,status:"AUTORIZADA",competencia:"2026-12-31",valorCentavos:old?43000:70000,fingerprint:"a".repeat(64),sha256Xml:"b".repeat(64)}))});
+const fails=fn=>{try{fn();return false}catch{return true}};
+test("original",()=>assert.equal((()=>validarManifesto(fixture(true)).length===16)(),true));
+test("parcial",()=>assert.equal((()=>validarManifesto(fixture()).length===4)(),true));
+test("total incorreto",()=>assert.equal((()=>fails(()=>validarManifesto({...fixture(),totalCentavos:1})))(),true));
+test("nota duplicada",()=>assert.equal((()=>{const b=fixture();b.notas[1].numero=34;return fails(()=>validarManifesto(b))})(),true));
+test("nota anterior",()=>assert.equal((()=>{const b=fixture();b.notas[0].numero=33;return fails(()=>validarManifesto(b))})(),true));
+test("não manual",()=>assert.equal((()=>{const b=fixture();b.notas[0].id="infinitepay_teste";return fails(()=>validarManifesto(b))})(),true));
+test("ambiente",()=>assert.equal((()=>fails(()=>validarManifesto({...fixture(),ambiente:2})))(),true));
