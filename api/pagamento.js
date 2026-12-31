@@ -28,6 +28,13 @@ const db = admin.firestore();
 
 const INFINITEPAY_HANDLE = "espacociriani";
 const BASE_URL = "https://app.psicologodiegociriani.com.br";
+// Fail closed: preview/dev nunca criam links reais nem recebem confirmações.
+const PRODUCAO = process.env.VERCEL_ENV === "production";
+function descricaoCobranca(n) {
+  return Number.isInteger(n) && n >= 1 && n <= 8
+    ? `Pagamento referente a ${n} ${n === 1 ? "sessão" : "sessões"}`
+    : "Pagamento de atendimento";
+}
 
 // traduz o método que a InfinityPay devolve pro texto que já é usado na
 // tela de "Registrar pagamento" — ajuste os textos se não baterem com o
@@ -87,6 +94,12 @@ async function rotaSolicitar(req, res) {
     return res.status(400).json({ erro: "Informe um valor válido." });
   }
 
+  const descricao = descricaoCobranca(metadadosPagamento.quantidadeSessoes);
+  if (!PRODUCAO) {
+    // A simulação não gera código, não usa banco, não cria checkout nem callback.
+    return res.status(200).json({ simulacao: true, descricao, valorCentavos, quantidadeSessoes: metadadosPagamento.quantidadeSessoes });
+  }
+
   // código curto pro link de compartilhar (em vez do ID longo do Firestore)
   const codigo = crypto.randomBytes(4).toString("hex"); // 8 caracteres
 
@@ -120,7 +133,7 @@ async function rotaSolicitar(req, res) {
           {
             quantity: 1,
             price: valorCentavos,
-            description: `Sessão - ${pacienteNome}`,
+            description: descricao,
           },
         ],
       }),
@@ -147,6 +160,7 @@ async function rotaSolicitar(req, res) {
 //  ROTA: ir — link curto (/p/codigo) redireciona pro checkout real
 // ---------------------------------------------------------------------------
 async function rotaIr(req, res) {
+  if (!PRODUCAO) return res.status(403).send("Links reais indisponíveis no ambiente de testes.");
   const { id } = req.query;
   if (!id) return res.status(400).send("Link inválido.");
 
@@ -163,6 +177,7 @@ async function rotaIr(req, res) {
 //  ROTA: webhook — InfinityPay confirma o pagamento
 // ---------------------------------------------------------------------------
 async function rotaWebhook(req, res) {
+  if (!PRODUCAO) return res.status(403).json({success:false,message:"Confirmações reais indisponíveis no ambiente de testes."});
   const { order_nsu, capture_method, transaction_nsu, receipt_url } = req.body || {};
   if (!order_nsu) return res.status(400).json({ success: false, message: "order_nsu ausente" });
 
