@@ -2600,7 +2600,7 @@ const ABAS_SECUNDARIAS=[
   />
 )}
 
-{aba==="fiscal"&&<AbaFiscal key={filtroProf} registros={registros} pacientes={pacientes} titulares={titulares} profissional={filtroProf}/>}
+{aba==="fiscal"&&<AbaFiscal key={filtroProf} registros={registros} pacientes={pacientes} titulares={titulares} profissional={filtroProf} setRegistros={setRegistros}/>}
 
 {aba==="relatorio"&&(
   <AbaRelatorio
