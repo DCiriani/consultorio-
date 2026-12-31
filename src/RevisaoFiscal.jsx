@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {montarLote} from "./fiscal/lote-local.mjs";
 import {criarBackup} from "./fiscal/backup.mjs";
 import {camposAssistidos} from "./fiscal/assistido.mjs";
 import {aplicarCompetencia} from "./fiscal/sugestoes.mjs";
@@ -31,6 +32,17 @@ export function RevisaoFiscal({itens,hoje,onVoltar,restauracao=null}){
    setFeedback("Backup de "+b.revisoes.length+" revisões solicitado.");
   }catch{setFeedback("Não foi possível gerar o backup. Mantenha a página aberta.")}finally{setSalvandoBackup(false)}
  }
+ function exportarLote(){
+  try{
+   const teste=itens.filter(x=>x.valor===100&&x.id.startsWith("infinitepay_"));
+   const excluir=teste.length?window.confirm("Excluir "+teste.length+" pagamento(s) de R$ 1,00 da InfinityPay deste arquivo? Confirme apenas se são testes. Cancelar mantém todos no arquivo."):false;
+   if(!window.confirm("Salvar os dados fiscais dos tomadores neste computador? Guarde o arquivo em local privado. Não envia notas nem dados para a internet."))return;
+   const b=montarLote(itens,dados,confirmadas,hoje,excluir);
+   const url=URL.createObjectURL(new Blob([JSON.stringify(b,null,2)],{type:"application/json"}));
+   const a=document.createElement("a");a.href=url;a.download="Ciriani-lote-fiscal.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+   setFeedback("Arquivo local solicitado: "+b.notas.length+" notas, "+money(b.totalCentavos)+". Nenhuma emissão realizada.");
+  }catch(e){setFeedback(e.message||"Não foi possível exportar o lote.")}
+ }
  const t=atual.tomador;
  const campos=camposAssistidos(atual,d,descricao);
  async function copiarCampo(nome,valor){try{await navigator.clipboard.writeText(valor);setFeedback(nome+" copiado.")}catch{setFeedback("Não foi possível copiar. Selecione o texto manualmente.")}}
@@ -60,6 +72,7 @@ export function RevisaoFiscal({itens,hoje,onVoltar,restauracao=null}){
  <p style={{fontSize:12,margin:0}}>Ao confirmar, você revisa os dados do pagamento, do tomador e da descrição prevista. Isso não confirma sessões realizadas nem a inexistência de nota anterior. Essas verificações e as regras fiscais continuam pendentes para a emissão real.</p>
  <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><button style={btn} disabled={idx===0} onClick={()=>setIdx(i=>i-1)}>Anterior</button><button style={{...btn,opacity:erros.length?.5:1}} disabled={!!erros.length} onClick={()=>{setConfirmadas(s=>({...s,[atual.id]:true}));if(idx<itens.length-1)setIdx(i=>i+1)}}>{confirmadas[atual.id]?"Revisada":"Confirmar revisão"}</button><button style={btn} disabled={idx===itens.length-1} onClick={()=>setIdx(i=>i+1)}>Próxima</button></div>
  {completas===itens.length&&<div style={{background:"#e5f2e9",padding:12,borderRadius:8}}>Todas as revisões temporárias concluídas. Nenhuma nota emitida nem informação fiscal gravada.</div>}
+ <button style={btn} disabled={completas!==itens.length} onClick={exportarLote}>Preparar lote para motor fiscal local ({completas})</button><div role="status" style={{fontSize:13}}>{feedback}</div>
  <button disabled style={{...btn,background:"#dce6df",color:"#4a6a5a",cursor:"not-allowed"}}>Emitir notas (bloqueado)</button>
  <div style={{fontSize:12}}>Rascunho temporário, sem autorização ou gravação. A quantidade paga não comprova a realização. O modelo presencial é apenas a referência de homologação; a modalidade e o tratamento fiscal reais continuam pendentes.</div>
  </section>

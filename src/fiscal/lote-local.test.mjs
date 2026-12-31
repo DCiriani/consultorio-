@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {montarLote} from './lote-local.mjs';
+const t={nome:'Pessoa fictícia',cpf:'52998224725',cep:'38000000',logradouro:'Rua Teste',numero:'1',complemento:'',bairro:'Centro',cidade:'Uberaba',estado:'MG'};
+const x={id:'teste-1',qtd:1,valor:24050,data:'30/12/2026',tomador:t};
+const y={...x,id:'infinitepay_teste',valor:100};
+const h='2026-12-31',d={competencia:h,dataSessao:'2026-12-30'};
+const run=(xs=[x],ds={'teste-1':d,infinitepay_teste:d},cs={'teste-1':true,infinitepay_teste:true},e=false)=>montarLote(xs,ds,cs,h,e);
+test('lote inclui valor em centavos e tomador',()=>{const a=run();assert.equal(a.totalCentavos,24050);assert.equal(a.notas[0].tomador.cpf,t.cpf);assert.equal(a.tipo,'rascunho-nao-autorizado')});
+test('teste excluído apenas por escolha explícita',()=>{assert.equal(run([x,y]).notas.length,2);assert.equal(run([x,y],undefined,undefined,true).notas.length,1)});
+test('revisão incompleta bloqueia',()=>assert.throws(()=>run([x],undefined,{})));
+test('duplicidade bloqueia',()=>assert.throws(()=>run([x,x])));
