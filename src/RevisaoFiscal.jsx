@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {criarBackup} from "./fiscal/backup.mjs";
 import {camposAssistidos} from "./fiscal/assistido.mjs";
 import {aplicarCompetencia} from "./fiscal/sugestoes.mjs";
 import {descricaoRascunho,pendenciasRascunho,resumoAgenda} from "./fiscal/revisao-simples.mjs";
@@ -7,10 +8,11 @@ const money=n=>(n/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})
 const br=v=>v?v.split("-").reverse().join("/"):"—";
 const field={display:"block",padding:"9px",border:"1px solid #c8ddd0",borderRadius:7,width:"100%",boxSizing:"border-box",marginTop:4};
 const btn={background:"#2a7a4a",color:"#fff",border:0,borderRadius:7,padding:"10px 14px",cursor:"pointer"};
-export function RevisaoFiscal({itens,hoje,onVoltar}){
+export function RevisaoFiscal({itens,hoje,onVoltar,restauracao=null}){
  const [idx,setIdx]=useState(0);
- const [dados,setDados]=useState(()=>rascunhosDatasPagamento(itens));
- const [confirmadas,setConfirmadas]=useState({});
+ const [dados,setDados]=useState(()=>restauracao?.dados||rascunhosDatasPagamento(itens));
+ const [confirmadas,setConfirmadas]=useState(()=>restauracao?.confirmadas||{});
+ const [salvandoBackup,setSalvandoBackup]=useState(false);
  const [lote,setLote]=useState("");
  const [msgLote,setMsgLote]=useState("");
  const [feedback,setFeedback]=useState("");
@@ -21,11 +23,21 @@ export function RevisaoFiscal({itens,hoje,onVoltar}){
  function alterar(p){setDados(s=>({...s,[atual.id]:{...s[atual.id],...p}}));setConfirmadas(s=>({...s,[atual.id]:false}))}
  function aplicar(){try{const res=aplicarCompetencia(itens,dados,lote,hoje);setDados(res.dados);setConfirmadas(s=>({...s,...Object.fromEntries(res.alterados.map(id=>[id,false]))}));setMsgLote("Competência preenchida em "+res.alterados.length+" nota(s). Datas já informadas foram mantidas.")}catch{setMsgLote("Informe uma competência válida, não futura.")}}
  const completas=itens.filter(x=>confirmadas[x.id]&&pendenciasRascunho(x,dados[x.id]||{},hoje).length===0&&datasConferidas(x,dados[x.id]||{},hoje).length===0).length;
+ async function baixarBackup(){
+  setSalvandoBackup(true);try{
+   const b=await criarBackup(itens,dados,confirmadas,hoje);
+   const url=URL.createObjectURL(new Blob([JSON.stringify(b,null,2)],{type:"application/json"}));
+   const link=document.createElement("a");link.href=url;link.download="Ciriani-revisoes.json";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+   setFeedback("Backup de "+b.revisoes.length+" revisões solicitado.");
+  }catch{setFeedback("Não foi possível gerar o backup. Mantenha a página aberta.")}finally{setSalvandoBackup(false)}
+ }
  const t=atual.tomador;
  const campos=camposAssistidos(atual,d,descricao);
  async function copiarCampo(nome,valor){try{await navigator.clipboard.writeText(valor);setFeedback(nome+" copiado.")}catch{setFeedback("Não foi possível copiar. Selecione o texto manualmente.")}}
  return <section style={{background:"#fff",border:"1px solid #deeade",padding:16,borderRadius:12,display:"grid",gap:14,fontFamily:"sans-serif",color:"#1a3a2a"}}>
  <div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap",alignItems:"center"}}><div><h2 style={{margin:"0 0 6px"}}>Revisar notas</h2><div>{completas} de {itens.length} revisadas · {money(itens.reduce((a,x)=>a+x.valor,0))}</div></div><button style={{...btn,background:"#537568"}} onClick={()=>{if(window.confirm("Voltar à lista? A revisão temporária será descartada."))onVoltar()}}>Voltar à lista</button></div>
+ {restauracao&&<div role="status" style={{background:"#e5f2e9",padding:12,borderRadius:8}}>Backup restaurado: {itens.length} revisões recuperadas após conferência dos registros. Nenhuma emissão realizada.</div>}
+ <div><button style={btn} disabled={!completas||salvandoBackup} onClick={baixarBackup}>{salvandoBackup?"Preparando...":"Baixar backup das revisões ("+completas+")"}</button><div role="status" style={{fontSize:12,marginTop:4}}>{feedback}</div></div>
  <div style={{background:"#f4f8f4",padding:12,borderRadius:8}}><strong>Competência em lote (opcional)</strong><div style={{fontSize:12,margin:"5px 0"}}>Use apenas se a mesma competência fiscal for correta para estas notas. A data do pagamento não é usada como regra automática.</div><div style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}><label style={{flex:"1 1 180px",fontSize:13}}>Competência<input type="date" max={hoje} style={field} value={lote} onChange={e=>setLote(e.target.value)}/></label><button style={{...btn,opacity:lote?1:.5}} disabled={!lote} onClick={aplicar}>Preencher competências em branco</button></div>{msgLote&&<div role="status" style={{fontSize:12,marginTop:6}}>{msgLote}</div>}</div>
  <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{itens.map((x,i)=><button type="button" key={x.id} onClick={()=>setIdx(i)} aria-label={"Revisar pagamento "+(i+1)} aria-current={idx===i?"step":undefined} style={{...btn,background:idx===i?"#1a3a2a":confirmadas[x.id]?"#2a7a4a":"#e5f2e9",color:idx===i||confirmadas[x.id]?"#fff":"#1a3a2a"}}>{i+1}{confirmadas[x.id]?" ✓":""}</button>)}</div>
  <div style={{padding:12,background:"#f4f8f4",borderRadius:8}}><strong>{atual.nome}</strong><div>Pagamento: {atual.data} · {money(atual.valor)} · {atual.qtd} {atual.qtd===1?"sessão paga":"sessões pagas"}</div><div>Profissional: {atual.profissional==="diego"?"Diego":"Rhania"}</div></div>

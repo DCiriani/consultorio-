@@ -5,6 +5,7 @@ import {permitePreencher,prepararQuantidade} from "./fiscal/quantidade.mjs";
 import {revisarFila} from "./fiscal/fila.mjs";
 import {selecionaveis,selecionarVisiveis,montarRevisao} from "./fiscal/revisao.mjs";
 import {RevisaoFiscal} from "./RevisaoFiscal";
+import {idsBackup,restaurarBackup} from "./fiscal/backup.mjs";
 import {candidatasAgenda,sugestaoAvulsa} from "./fiscal/sugestoes.mjs";
 import {anosDisponiveis,erroPeriodo,filtrarPeriodo} from "./fiscal/periodo.mjs";
 const money=n=>n===null?"Não informado":(n/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
@@ -18,6 +19,8 @@ export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistr
  const [busca,setBusca]=useState("");
  const [sel,setSel]=useState([]);
  const [revisao,setRevisao]=useState(null);
+ const [restauracao,setRestauracao]=useState(null);
+ const [importando,setImportando]=useState(false);
  const [erroRevisao,setErroRevisao]=useState("");
  const [periodo,setPeriodo]=useState(()=>{const h=hojeBR();return {modo:"todos",ano:h.year,mes:h.month,inicio:"",fim:""}});
  function mudarPeriodo(p){setPeriodo(s=>({...s,...p}));setSel([])}
@@ -74,10 +77,25 @@ export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistr
  const todas=aptas.length>0&&escolhidas.length===aptas.length;
  const tot=escolhidas.reduce((a,x)=>a+x.valor,0);
  const escolher=x=>setSel(s=>s.includes(x)?s.filter(y=>y!==x):[...s,x]);
- function abrirRevisao(){try{setRevisao(montarRevisao(vis,escolhidas.map(x=>x.id),registros,pacientes,titulares));setErroRevisao("")}catch{setErroRevisao("A seleção mudou ou há dados incompletos. Confira novamente.")}}
- if(revisao){const h=hojeBR(),hoje=h.year+"-"+h.month+"-"+h.day;const itens=revisao.map(x=>{const candidatas=candidatasAgenda(x,agenda,pacientes,hoje);return {...x,candidatas,sugestao:sugestaoAvulsa(x,candidatas,registros,pacientes)}});return <RevisaoFiscal itens={itens} hoje={hoje} onVoltar={()=>setRevisao(null)}/>;}
+ function abrirRevisao(){try{setRestauracao(null);setRevisao(montarRevisao(vis,escolhidas.map(x=>x.id),registros,pacientes,titulares));setErroRevisao("")}catch{setErroRevisao("A seleção mudou ou há dados incompletos. Confira novamente.")}}
+ async function importar(e){
+  const arq=e.target.files?.[0];e.target.value="";if(!arq||importando)return;
+  setImportando(true);setErroRevisao("");
+  try{
+   if(arq.size>1024*1024)throw Error("ARQUIVO_INVALIDO");
+   const b=JSON.parse(await arq.text()),ids=idsBackup(b);
+   const itens=montarRevisao(fila,ids,registros,pacientes,titulares);
+   const h=hojeBR(),hoje=h.year+"-"+h.month+"-"+h.day;
+   const recuperado=await restaurarBackup(b,itens,hoje);
+   setRestauracao({dados:recuperado.dados,confirmadas:recuperado.confirmadas});
+   setRevisao(recuperado.itens);
+  }catch(err){setErroRevisao(err?.message==="REGISTROS_DIVERGENTES"||err?.message==="SELECAO_ALTERADA"?"Backup não restaurado: pagamento ou cadastro mudou, está fora do profissional selecionado ou não está mais apto. Selecione Todos e confira os dados.":"Não foi possível restaurar. O arquivo pode estar inválido ou os registros podem ter mudado. Nenhuma revisão foi alterada.")}
+  finally{setImportando(false)}
+ }
+ if(revisao){const h=hojeBR(),hoje=h.year+"-"+h.month+"-"+h.day;const itens=revisao.map(x=>{const candidatas=candidatasAgenda(x,agenda,pacientes,hoje);return {...x,candidatas,sugestao:sugestaoAvulsa(x,candidatas,registros,pacientes)}});return <RevisaoFiscal itens={itens} hoje={hoje} restauracao={restauracao} onVoltar={()=>{setRevisao(null);setRestauracao(null)}}/>;}
  return <section style={{fontFamily:"sans-serif",color:"#1a3a2a",display:"grid",gap:14}}>
  <header><h2 style={{margin:"0 0 6px"}}>Ciriani Fiscal</h2><div style={{fontSize:13}}>Revisão de pagamentos. Emissão bloqueada nesta versão.</div></header>
+ <div style={card}><strong>Restaurar revisões salvas</strong><p style={{fontSize:13,margin:"6px 0"}}>Selecione Todos os profissionais e escolha o backup JSON. A leitura é local; o arquivo não é enviado. A restauração só acontece se todos os registros e os dados conferirem.</p><input type="file" aria-label="Restaurar revisões salvas" accept=".json,application/json" disabled={importando} onChange={importar}/>{importando&&<div role="status">Conferindo backup...</div>}{erroRevisao&&<p role="status" style={{color:"#a33"}}>{erroRevisao}</p>}</div>
  <div style={card}>
  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10,marginBottom:12}}>
  <strong>Data do pagamento</strong><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" onClick={mesAtual} style={{background:"#e5f2e9",border:"1px solid #c8ddd0",borderRadius:7,padding:"7px 10px",cursor:"pointer",color:"#1a3a2a"}}>Este mês</button><button type="button" onClick={limparPeriodo} style={{background:"#fff",border:"1px solid #c8ddd0",borderRadius:7,padding:"7px 10px",cursor:"pointer",color:"#1a3a2a"}}>Limpar período</button></div></div>
