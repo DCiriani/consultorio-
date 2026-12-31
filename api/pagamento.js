@@ -178,7 +178,7 @@ async function rotaIr(req, res) {
 // ---------------------------------------------------------------------------
 async function rotaWebhook(req, res) {
   if (!PRODUCAO) return res.status(403).json({success:false,message:"Confirmações reais indisponíveis no ambiente de testes."});
-  const { order_nsu, capture_method, transaction_nsu, receipt_url } = req.body || {};
+  const { order_nsu, transaction_nsu, invoice_slug, receipt_url } = req.body || {};
   if (!order_nsu) return res.status(400).json({ success: false, message: "order_nsu ausente" });
 
   const pendenteRef = db.collection("solicitacoesPagamento").doc(String(order_nsu));
@@ -192,30 +192,50 @@ async function rotaWebhook(req, res) {
     return res.status(200).json({ success: true, message: null });
   }
 
-  const valorReais = (pendente.valorCentavos / 100).toFixed(2).replace(".", ",");
-  const formaPagamento = NOMES_METODO[capture_method] || "InfinityPay";
+  if (typeof order_nsu !== "string" || typeof transaction_nsu !== "string" || !transaction_nsu || typeof invoice_slug !== "string" || !invoice_slug) {
+    return res.status(400).json({success:false,message:"Identificadores da confirmação ausentes."});
+  }
+  // A confirmação oficial é independente do aviso recebido.
+  let confirmado;
+  try {
+    const resposta = await fetch("https://api.checkout.infinitepay.io/payment_check", {
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({handle:INFINITEPAY_HANDLE,order_nsu,transaction_nsu,slug:invoice_slug}),
+      signal:AbortSignal.timeout(10000),
+    });
+    if (!resposta.ok) return res.status(503).json({success:false,message:"Confirmação indisponível."});
+    confirmado = await resposta.json();
+  } catch {
+    return res.status(503).json({success:false,message:"Confirmação indisponível."});
+  }
+  if (confirmado?.success !== true || confirmado?.paid !== true || !Number.isSafeInteger(confirmado.amount) || confirmado.amount !== pendente.valorCentavos) {
+    return res.status(400).json({success:false,message:"Pagamento não confirmado ou valor divergente."});
+  }
 
-  // grava exatamente no mesmo formato que a tela "Registrar pagamento" usa
-  await db.collection("pagamentos").add({
-    data: formatarDataHoje(),
-    nome: pendente.pacienteNome,
-    cpf: pendente.cpf || "",
-    pagamento: formaPagamento,
-    valor: valorReais,
-    titularId: pendente.titularId || null,
-    nfEmitida: false,
-    quantidadeSessoes: Number.isInteger(pendente.quantidadeSessoes) && pendente.quantidadeSessoes >= 1 && pendente.quantidadeSessoes <= 8 ? pendente.quantidadeSessoes : null,
-    observacao: typeof pendente.observacao === "string" ? pendente.observacao.slice(0,300) : "",
-    criadoEm: admin.firestore.FieldValue.serverTimestamp(),
-    origemAutomatica: true,
-    transactionNsu: transaction_nsu || null,
-    receiptUrl: receipt_url || null,
+  const pagamentoRef = db.collection("pagamentos").doc("infinitepay_"+order_nsu);
+  const resultado = await db.runTransaction(async tx => {
+    const atualDoc = await tx.get(pendenteRef);
+    const existente = await tx.get(pagamentoRef);
+    if (!atualDoc.exists) return {estado:"invalido"};
+    const atual = atualDoc.data();
+    if (atual.status === "pago") return {estado:"ja_processado"};
+    if (atual.status !== "aguardando" || existente.exists || atual.valorCentavos !== confirmado.amount) return {estado:"invalido"};
+    const valorReais = (atual.valorCentavos/100).toFixed(2).replace(".",",");
+    const formaPagamento = NOMES_METODO[confirmado.capture_method] || "InfinityPay";
+    tx.create(pagamentoRef,{
+      data:formatarDataHoje(),nome:atual.pacienteNome,cpf:atual.cpf||"",pacienteId:atual.pacienteId,
+      pagamento:formaPagamento,valor:valorReais,titularId:atual.titularId||null,nfEmitida:false,
+      quantidadeSessoes:Number.isInteger(atual.quantidadeSessoes)&&atual.quantidadeSessoes>=1&&atual.quantidadeSessoes<=8?atual.quantidadeSessoes:null,
+      observacao:typeof atual.observacao==="string"?atual.observacao.slice(0,300):"",
+      criadoEm:admin.firestore.FieldValue.serverTimestamp(),origemAutomatica:true,
+      transactionNsu:transaction_nsu,receiptUrl:typeof receipt_url==="string"?receipt_url:null,solicitacaoPagamentoId:order_nsu,
+    });
+    tx.update(pendenteRef,{status:"pago",pagoEm:admin.firestore.FieldValue.serverTimestamp(),transactionNsu:transaction_nsu,pagamentoId:pagamentoRef.id});
+    return {estado:"registrado",valorReais,formaPagamento};
   });
-
-  await pendenteRef.update({
-    status: "pago",
-    pagoEm: admin.firestore.FieldValue.serverTimestamp(),
-  });
+  if (resultado.estado === "ja_processado") return res.status(200).json({success:true,message:null});
+  if (resultado.estado !== "registrado") return res.status(409).json({success:false,message:"Solicitação precisa de conferência."});
+  const {valorReais,formaPagamento} = resultado;
 
   await notificarPush(
     "💰 Pagamento recebido",
