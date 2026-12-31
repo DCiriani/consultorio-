@@ -1,22 +1,24 @@
 import {useState} from "react";
 import {aplicarCompetencia} from "./fiscal/sugestoes.mjs";
-import {descricaoRascunho,pendenciasRascunho,resumoAgenda,rascunhosIniciais} from "./fiscal/revisao-simples.mjs";
+import {descricaoRascunho,pendenciasRascunho,resumoAgenda} from "./fiscal/revisao-simples.mjs";
+import {datasPrevistas,rascunhosDatasPagamento,datasConferidas} from "./fiscal/datas-sessoes.mjs";
 const money=n=>(n/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const br=v=>v?v.split("-").reverse().join("/"):"—";
 const field={display:"block",padding:"9px",border:"1px solid #c8ddd0",borderRadius:7,width:"100%",boxSizing:"border-box",marginTop:4};
 const btn={background:"#2a7a4a",color:"#fff",border:0,borderRadius:7,padding:"10px 14px",cursor:"pointer"};
 export function RevisaoFiscal({itens,hoje,onVoltar}){
  const [idx,setIdx]=useState(0);
- const [dados,setDados]=useState(()=>rascunhosIniciais(itens));
+ const [dados,setDados]=useState(()=>rascunhosDatasPagamento(itens));
  const [confirmadas,setConfirmadas]=useState({});
  const [lote,setLote]=useState("");
  const [msgLote,setMsgLote]=useState("");
  const atual=itens[idx],d=dados[atual.id]||{};
- const erros=pendenciasRascunho(atual,d,hoje),descricao=descricaoRascunho(atual,d,hoje);
+ const datas=datasPrevistas(atual);
+ const erros=[...new Set([...pendenciasRascunho(atual,d,hoje),...datasConferidas(atual,d,hoje)])],descricao=descricaoRascunho(atual,d,hoje);
  const agendaInfo=resumoAgenda(atual);
  function alterar(p){setDados(s=>({...s,[atual.id]:{...s[atual.id],...p}}));setConfirmadas(s=>({...s,[atual.id]:false}))}
  function aplicar(){try{const res=aplicarCompetencia(itens,dados,lote,hoje);setDados(res.dados);setConfirmadas(s=>({...s,...Object.fromEntries(res.alterados.map(id=>[id,false]))}));setMsgLote("Competência preenchida em "+res.alterados.length+" nota(s). Datas já informadas foram mantidas.")}catch{setMsgLote("Informe uma competência válida, não futura.")}}
- const completas=itens.filter(x=>confirmadas[x.id]&&pendenciasRascunho(x,dados[x.id]||{},hoje).length===0).length;
+ const completas=itens.filter(x=>confirmadas[x.id]&&pendenciasRascunho(x,dados[x.id]||{},hoje).length===0&&datasConferidas(x,dados[x.id]||{},hoje).length===0).length;
  const t=atual.tomador;
  return <section style={{background:"#fff",border:"1px solid #deeade",padding:16,borderRadius:12,display:"grid",gap:14,fontFamily:"sans-serif",color:"#1a3a2a"}}>
  <div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap",alignItems:"center"}}><div><h2 style={{margin:"0 0 6px"}}>Revisar notas</h2><div>{completas} de {itens.length} revisadas · {money(itens.reduce((a,x)=>a+x.valor,0))}</div></div><button style={{...btn,background:"#537568"}} onClick={()=>{if(window.confirm("Voltar à lista? A revisão temporária será descartada."))onVoltar()}}>Voltar à lista</button></div>
@@ -26,8 +28,9 @@ export function RevisaoFiscal({itens,hoje,onVoltar}){
  <div><strong>Tomador da nota</strong><p style={{margin:"6px 0",fontSize:13}}>{t.nome} · CPF: {t.cpf}<br/>{t.logradouro}, {t.numero}{t.complemento?", "+t.complemento:""} · {t.bairro}<br/>{t.cidade}/{t.estado} · CEP {t.cep}</p></div>
  <div style={{display:"flex",flexWrap:"wrap",gap:12}}>
  <label style={{flex:"1 1 150px",fontSize:13}}>Competência fiscal<input type="date" max={hoje} value={d.competencia||""} style={field} onChange={e=>alterar({competencia:e.target.value})}/></label>
- {atual.qtd===1&&<label style={{flex:"1 1 150px",fontSize:13}}>Data da sessão avulsa<input type="date" max={hoje} value={d.dataSessao||""} style={field} onChange={e=>alterar({dataSessao:e.target.value})}/>{d.sugestaoData&&d.dataSessao===d.sugestaoData&&<span style={{fontSize:12,color:"#236b42"}}>Sugestão da agenda. Confira a data.</span>}</label>}
+ {atual.qtd===1&&<div style={{flex:"1 1 150px",fontSize:13}}>Data da sessão avulsa<div style={{...field,background:"#f4f8f4"}}>{br(datas[0])} <span style={{fontSize:12,color:"#4a6a5a"}}>· data do pagamento</span></div></div>}
  </div>
+ {atual.qtd>1&&<div style={{background:"#f4f8f4",border:"1px solid #deeade",borderRadius:8,padding:12}}><strong>Datas previstas das sessões</strong><div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>{datas.map((dt,i)=><div key={dt} style={{background:"#fff",border:"1px solid #deeade",borderRadius:7,padding:"7px 10px",fontSize:13}}><strong>{i+1}ª · {br(dt)}</strong>{dt>hoje&&<div style={{fontSize:11,color:"#864719"}}>Futura</div>}</div>)}</div><div style={{fontSize:12,color:"#4a6a5a",marginTop:8}}>Primeira sessão na data do pagamento; demais a cada 7 dias. Previsão, não registro de comparecimento.</div></div>}
  <div style={{fontSize:13,color:"#4a6a5a"}}><strong>Quantidade:</strong> {atual.qtd} {atual.qtd===1?"sessão":"sessões"} do pagamento, preenchida automaticamente. <strong>Modelo de teste:</strong> presencial (não altera a modalidade real).</div>
  {agendaInfo.temOnline&&<div role="status" style={{fontSize:12,color:"#864719"}}>Há atendimentos online no histórico da agenda. O tratamento fiscal precisa ser confirmado antes de emitir; não serão convertidos em presenciais.</div>}
  {atual.candidatas?.length>0&&<details style={{fontSize:13}}><summary style={{cursor:"pointer"}}>Consultar agenda (opcional)</summary><div style={{maxHeight:160,overflowY:"auto",marginTop:6}}>{atual.candidatas.map(s=><div key={s.id} style={{padding:"4px 0"}}>{br(s.data)} {s.horario} · {s.modalidade==="online"?"Online":"Presencial"}</div>)}</div><div style={{fontSize:12}}>Comparecimentos registrados, sem vínculo confirmado com este pagamento.</div></details>}
