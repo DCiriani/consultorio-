@@ -3,6 +3,8 @@ import {doc,runTransaction} from "firebase/firestore";
 import {db} from "./firebase";
 import {permitePreencher,prepararQuantidade} from "./fiscal/quantidade.mjs";
 import {revisarFila} from "./fiscal/fila.mjs";
+import {selecionaveis,selecionarVisiveis,montarRevisao} from "./fiscal/revisao.mjs";
+import {RevisaoFiscal} from "./RevisaoFiscal";
 import {anosDisponiveis,erroPeriodo,filtrarPeriodo} from "./fiscal/periodo.mjs";
 const money=n=>n===null?"Não informado":(n/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const labels={dados:"Dados básicos conferidos",revisar:"Dados pendentes",historico:"Conferir histórico",marcada:"Marcada como emitida"};
@@ -14,6 +16,8 @@ export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistr
  const [filtro,setFiltro]=useState("pendentes");
  const [busca,setBusca]=useState("");
  const [sel,setSel]=useState([]);
+ const [revisao,setRevisao]=useState(null);
+ const [erroRevisao,setErroRevisao]=useState("");
  const [periodo,setPeriodo]=useState(()=>{const h=hojeBR();return {modo:"todos",ano:h.year,mes:h.month,inicio:"",fim:""}});
  function mudarPeriodo(p){setPeriodo(s=>({...s,...p}));setSel([])}
  function limparPeriodo(){const h=hojeBR();setPeriodo({modo:"todos",ano:h.year,mes:h.month,inicio:"",fim:""});setSel([])}
@@ -63,9 +67,14 @@ export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistr
  const filaPeriodo=filtrarPeriodo(fila,periodo);
  const q=busca.trim().toLowerCase();
  const vis=filaPeriodo.filter(x=>(filtro==="todos"||filtro==="pendentes"&&x.status!=="marcada"||x.status===filtro)&&(!q||x.nome.toLowerCase().includes(q)));
- const escolhidas=vis.filter(x=>x.status==="dados"&&sel.includes(x.id));
+ const aptas=selecionaveis(vis);
+ const aptasIds=new Set(aptas.map(x=>x.id));
+ const escolhidas=aptas.filter(x=>sel.includes(x.id));
+ const todas=aptas.length>0&&escolhidas.length===aptas.length;
  const tot=escolhidas.reduce((a,x)=>a+x.valor,0);
  const escolher=x=>setSel(s=>s.includes(x)?s.filter(y=>y!==x):[...s,x]);
+ function abrirRevisao(){try{setRevisao(montarRevisao(vis,escolhidas.map(x=>x.id),registros,pacientes,titulares));setErroRevisao("")}catch{setErroRevisao("A seleção mudou ou há dados incompletos. Confira novamente.")}}
+ if(revisao){const h=hojeBR();return <RevisaoFiscal itens={revisao} hoje={h.year+"-"+h.month+"-"+h.day} onVoltar={()=>setRevisao(null)}/>;}
  return <section style={{fontFamily:"sans-serif",color:"#1a3a2a",display:"grid",gap:14}}>
  <header><h2 style={{margin:"0 0 6px"}}>Ciriani Fiscal</h2><div style={{fontSize:13}}>Revisão de pagamentos. Emissão bloqueada nesta versão.</div></header>
  <div style={card}>
@@ -88,9 +97,11 @@ export function AbaFiscal({registros,pacientes,titulares,profissional,setRegistr
  <select aria-label="Filtrar situação" value={filtro} onChange={e=>{setFiltro(e.target.value);setSel([])}} style={{padding:9,border:"1px solid #c8ddd0",borderRadius:8}}><option value="pendentes">Pendentes e histórico</option><option value="todos">Todos</option>{Object.entries(labels).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
  </div>
  <div style={{fontSize:13,marginBottom:10,color:"#4a6a5a"}}><strong>{vis.length}</strong> pagamento(s) exibido(s) · Total com valores válidos: <strong>{money(vis.reduce((a,x)=>a+(x.valor??0),0))}</strong> · Mais recentes primeiro</div>
+ <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",marginBottom:10}}><label style={{fontSize:13}}><input type="checkbox" checked={todas} disabled={!aptas.length} onChange={e=>setSel(e.target.checked?selecionarVisiveis(vis):[])}/> Selecionar todos os pagamentos aptos deste filtro ({aptas.length})</label><button type="button" onClick={()=>setSel([])} disabled={!sel.length} style={{border:"1px solid #c8ddd0",background:"#fff",borderRadius:7,padding:"6px 9px",cursor:"pointer"}}>Limpar seleção</button></div>
  <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}><thead><tr>{["Revisar","Paciente / tomador","Pagamento","Sessões pagas","Situação"].map(h=><th key={h} style={{textAlign:"left",padding:9,borderBottom:"1px solid #deeade"}}>{h}</th>)}</tr></thead><tbody>
- {vis.map((x,i)=><tr key={x.id+":"+i}><td style={{padding:9}}><input type="checkbox" aria-label={"Selecionar "+x.nome} checked={x.status==="dados"&&sel.includes(x.id)} disabled={x.status!=="dados"} onChange={()=>escolher(x.id)}/></td><td style={{padding:9}}><strong>{x.nome}</strong><div style={{fontSize:12}}>Tomador: {x.tomador||"Não confirmado"}</div></td><td style={{padding:9,whiteSpace:"nowrap"}}>{x.data}<br/>{money(x.valor)}</td><td style={{padding:9}}>{campoQuantidade(x)}</td><td style={{padding:9}}><strong>{labels[x.status]}</strong>{x.problemas.map((p,j)=><div key={j} style={{fontSize:12}}>{p}</div>)}</td></tr>)}
+ {vis.map((x,i)=><tr key={x.id+":"+i}><td style={{padding:9}}><input type="checkbox" aria-label={"Selecionar "+x.nome} checked={aptasIds.has(x.id)&&sel.includes(x.id)} disabled={!aptasIds.has(x.id)} onChange={()=>escolher(x.id)}/></td><td style={{padding:9}}><strong>{x.nome}</strong><div style={{fontSize:12}}>Tomador: {x.tomador||"Não confirmado"}</div></td><td style={{padding:9,whiteSpace:"nowrap"}}>{x.data}<br/>{money(x.valor)}</td><td style={{padding:9}}>{campoQuantidade(x)}</td><td style={{padding:9}}><strong>{labels[x.status]}</strong>{x.problemas.map((p,j)=><div key={j} style={{fontSize:12}}>{p}</div>)}</td></tr>)}
  </tbody></table></div>{!vis.length&&!erroData&&<p>Nenhum pagamento neste filtro.</p>}
- <div style={{marginTop:16,paddingTop:12,borderTop:"1px solid #deeade",display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:10}}><span>Selecionados para revisão: {escolhidas.length} · <strong>{money(tot)}</strong></span><button disabled style={{padding:"10px 14px",border:0,borderRadius:8,background:"#dce6df",color:"#4a6a5a"}}>Emitir notas (bloqueado)</button></div>
+ <div style={{marginTop:16,paddingTop:12,borderTop:"1px solid #deeade",display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:10}}><span>Selecionados para revisão: {escolhidas.length} · <strong>{money(tot)}</strong></span><button type="button" disabled={!escolhidas.length} onClick={abrirRevisao} style={{padding:"10px 14px",border:0,borderRadius:8,background:escolhidas.length?"#2a7a4a":"#dce6df",color:escolhidas.length?"#fff":"#4a6a5a"}}>Revisar notas selecionadas</button></div>
+ {erroRevisao&&<p role="status" style={{color:"#a33"}}>{erroRevisao}</p>}
  </div></section>
 }
