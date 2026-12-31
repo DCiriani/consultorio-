@@ -18,6 +18,7 @@ import { AbaDocumentos } from "./AbaDocumentos";
 import { SolicitarPagamentoModal } from "./SolicitarPagamentoModal";
 import { AbaOrientacoes } from "./AbaOrientacoes";
 import { AbaFiscal } from "./AbaFiscal";
+import { PagamentoManual } from "./PagamentoManual";
 // ── HELPERS ──────────────────────────────────────────────────────────────────
 const fCPF = r => { const d = r.replace(/\D/g,"").slice(0,11); return d.replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d{1,2})$/,"$1-$2"); };
 const fTel = r => { const d = r.replace(/\D/g,"").slice(0,11); return d.length<=10?d.replace(/(\d{2})(\d{4})(\d{0,4})/,"($1) $2-$3").replace(/-$/,""):d.replace(/(\d{2})(\d{5})(\d{0,4})/,"($1) $2-$3").replace(/-$/,""); };
@@ -399,7 +400,7 @@ function FormPaciente({onSalvo,onVoltar,titulo,salvando,profissional,dadosInicia
   );
 }
 // ── MODAL FICHA ───────────────────────────────────────────────────────────────
-function ModalFicha({p,titulares,registros,evolucoes,setEvolucoes,showT,pacientes,setPacientes,onClose,abaInicial}){
+function ModalFicha({p,titulares,registros,setRegistros,evolucoes,setEvolucoes,showT,pacientes,setPacientes,onClose,abaInicial}){
   const [abaModal,setAbaModal]=useState(abaInicial||"dados");
   const [filtroAno,setFiltroAno]=useState("todos");
   const [filtroMes,setFiltroMes]=useState("todos");
@@ -654,6 +655,7 @@ function ModalFicha({p,titulares,registros,evolucoes,setEvolucoes,showT,paciente
         </>}
 
         {abaModal==="pagamentos"&&<>
+          <PagamentoManual key={p.id} paciente={pacienteAtual} titulares={titulares} registros={registros} setRegistros={setRegistros} showT={showT}/>
           <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap"}}>
             <select value={filtroAno} onChange={e=>setFiltroAno(e.target.value)} style={{...sel(false),width:"auto",fontSize:13,padding:"6px 10px"}}>
               <option value="todos">Todos os anos</option>
@@ -674,6 +676,7 @@ function ModalFicha({p,titulares,registros,evolucoes,setEvolucoes,showT,paciente
                     <span style={{color:"#4a6a5a",minWidth:70}}>{r.data}</span>
                     <span style={{...{padding:"2px 8px",borderRadius:20,fontSize:11,fontWeight:600},...chipColor(r.pagamento)}}>{r.pagamento}</span>
                     <span style={{fontWeight:700,marginLeft:"auto"}}>{r.valor!=="—"?`R$ ${r.valor}`:"—"}</span>
+                    {r.id?.startsWith("manual_")&&<span style={{fontSize:11,color:"#4a6a5a"}}>Manual</span>}
                     {r.nfEmitida&&<span title="NF emitida" style={{fontSize:14}}>✅</span>}
                     <div style={{width:"100%",fontSize:12,color:"#5a7a6a"}}>Sessões: {textoQtd(r)}{r.observacao&&<div style={{overflowWrap:"anywhere"}}>Observação: {r.observacao}</div>}</div>
                   </div>
@@ -1671,7 +1674,7 @@ const ABAS_SECUNDARIAS=[
   return(
     <div style={ROOT}>
       <Toast t={toast}/>
-{detalhe&&<ModalFicha p={detalhe} titulares={titulares} registros={registros} evolucoes={evolucoes} setEvolucoes={setEvolucoes} showT={showT} pacientes={pacientes} setPacientes={setPacientes} onClose={()=>setDetalhe(null)} abaInicial={abaFichaInicial}/>}
+{detalhe&&<ModalFicha p={detalhe} titulares={titulares} registros={registros} setRegistros={setRegistros} evolucoes={evolucoes} setEvolucoes={setEvolucoes} showT={showT} pacientes={pacientes} setPacientes={setPacientes} onClose={()=>setDetalhe(null)} abaInicial={abaFichaInicial}/>}
 {pacienteParaPagamento&&<SolicitarPagamentoModal paciente={pacienteParaPagamento} onClose={()=>setPacienteParaPagamento(null)}/>}
       {modalCad&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",zIndex:1000,display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"20px 16px",overflowY:"auto"}}>
         <div style={{width:"100%",maxWidth:540}}><FormPaciente onSalvo={salvarNovoPac} onVoltar={()=>setModalCad(false)} titulo="Novo paciente" salvando={salvandoPac}/></div>
@@ -2537,6 +2540,7 @@ const ABAS_SECUNDARIAS=[
           </select>
 
           <button onClick={()=>{setAbaFichaInicial("dados");setDetalhe(p);}} style={{padding:"6px 12px",background:"#e8f4ec",border:"1px solid #b0d8bc",borderRadius:6,cursor:"pointer",fontSize:12,fontFamily:"sans-serif",color:"#1a4a2a"}}>Ver ficha</button>
+          <button onClick={()=>{setAbaFichaInicial("pagamentos");setDetalhe(p);}} style={{padding:"6px 12px",background:"#e8f4ec",border:"1px solid #b0d8bc",borderRadius:6,cursor:"pointer",fontSize:12,fontFamily:"sans-serif",color:"#1a4a2a"}}>Registrar pagamento manual</button>
           <button onClick={()=>setPacienteParaPagamento(p)} style={{padding:"6px 12px",background:"#fff7e8",border:"1px solid #e8cfa3",borderRadius:6,cursor:"pointer",fontSize:12,fontFamily:"sans-serif",color:"#8a5a1a"}}>💰 Solicitar pagamento</button>
           <button onClick={()=>setEditandoPac(p)} style={{padding:"6px 12px",background:"#eaf0fb",border:"1px solid #b8cdf0",borderRadius:6,cursor:"pointer",fontSize:12,fontFamily:"sans-serif",color:"#1a3a6a"}}>Editar</button>
           <button onClick={()=>inativarPac(p)} style={{padding:"6px 12px",background:"#fbf0e3",border:"1px solid #e8cfa3",borderRadius:6,cursor:"pointer",fontSize:12,fontFamily:"sans-serif",color:"#8a5a1a"}}>Inativar</button>
